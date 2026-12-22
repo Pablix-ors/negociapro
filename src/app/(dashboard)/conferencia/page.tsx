@@ -1,5 +1,7 @@
 'use client';
 
+import { hostFetch } from '@/lib/hostApi';
+
 import React, { useEffect, useState, useCallback } from 'react';
 import { ClipboardCheck, RefreshCw } from 'lucide-react';
 
@@ -32,7 +34,7 @@ export default function ConferenciaPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/host/conferencia', { cache: 'no-store' });
+      const res = await hostFetch('/api/host/conferencia', { cache: 'no-store' });
       const data = await res.json();
       const list: Coleta[] = data.coletas || [];
       setColetas(list);
@@ -50,7 +52,7 @@ export default function ConferenciaPage() {
 
   useEffect(() => {
     if (!selectedId) return;
-    fetch(`/api/host/conferencia?id=${selectedId}`, { cache: 'no-store' })
+    hostFetch(`/api/host/conferencia?id=${selectedId}`, { cache: 'no-store' })
       .then((r) => r.json())
       .then((d) => setItems(d.items || []));
   }, [selectedId]);

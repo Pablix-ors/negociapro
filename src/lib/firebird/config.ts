@@ -1,4 +1,5 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
 export interface HostFirebirdConfig {
@@ -10,7 +11,21 @@ export interface HostFirebirdConfig {
   updatedAt?: string;
 }
 
-const DATA_DIR = path.join(process.cwd(), 'data');
+function resolveDataDir(): string {
+  const local = path.join(process.cwd(), 'data');
+  try {
+    if (!fs.existsSync(local)) fs.mkdirSync(local, { recursive: true });
+    return local;
+  } catch {
+    const tmp = path.join(os.tmpdir(), 'hostpro-data');
+    try {
+      if (!fs.existsSync(tmp)) fs.mkdirSync(tmp, { recursive: true });
+    } catch {}
+    return tmp;
+  }
+}
+
+const DATA_DIR = resolveDataDir();
 const CONFIG_FILE = path.join(DATA_DIR, 'host-config.json');
 export const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 
@@ -23,12 +38,14 @@ export const DEFAULT_HOST_CONFIG: HostFirebirdConfig = {
 };
 
 export function ensureDataDirs() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  if (!fs.existsSync(UPLOADS_DIR)) {
-    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-  }
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    if (!fs.existsSync(UPLOADS_DIR)) {
+      fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+    }
+  } catch {}
 }
 
 export function getHostConfig(): HostFirebirdConfig {

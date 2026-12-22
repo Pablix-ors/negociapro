@@ -1,5 +1,7 @@
 'use client';
 
+import { hostFetch } from '@/lib/hostApi';
+
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   UserCheck,
@@ -92,7 +94,7 @@ export default function UsuariosPermissoesPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/host/users', { cache: 'no-store' });
+      const res = await hostFetch('/api/host/users', { cache: 'no-store' });
       const data = await res.json();
       setUsers(data.users || []);
       setAllPerms(data.allPermissions || []);
@@ -151,7 +153,7 @@ export default function UsuariosPermissoesPage() {
     setSaving(true);
     setErrorMsg('');
     try {
-      const res = await fetch('/api/host/users', {
+      const res = await hostFetch('/api/host/users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -179,7 +181,7 @@ export default function UsuariosPermissoesPage() {
   };
 
   const handleDelete = async (id: string) => {
-    const res = await fetch(`/api/host/users?id=${encodeURIComponent(id)}`, {
+    const res = await hostFetch(`/api/host/users?id=${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
     const data = await res.json();

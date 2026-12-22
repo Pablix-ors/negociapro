@@ -1,5 +1,7 @@
 'use client';
 
+import { hostFetch } from '@/lib/hostApi';
+
 import React, { useEffect, useState, useCallback } from 'react';
 import * as XLSX from 'xlsx';
 import { Package, Search, Download, AlertTriangle, RefreshCw } from 'lucide-react';
@@ -32,8 +34,7 @@ export default function ProdutosPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(
-        `/api/host/products?search=${encodeURIComponent(search)}&filter=${filter}&limit=500`,
+      const res = await hostFetch(`/api/host/products?search=${encodeURIComponent(search)}&filter=${filter}&limit=500`,
         { cache: 'no-store' }
       );
       const data = await res.json();

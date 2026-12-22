@@ -1,5 +1,7 @@
 'use client';
 
+import { hostFetch } from '@/lib/hostApi';
+
 import React, { useEffect, useState, useCallback } from 'react';
 import * as XLSX from 'xlsx';
 import { DollarSign, Download, RefreshCw } from 'lucide-react';
@@ -35,7 +37,7 @@ export default function FinanceiroPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/host/financeiro?kind=${kind}&status=${status}`, {
+      const res = await hostFetch(`/api/host/financeiro?kind=${kind}&status=${status}`, {
         cache: 'no-store',
       });
       const data = await res.json();

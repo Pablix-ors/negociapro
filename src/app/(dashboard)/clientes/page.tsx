@@ -1,5 +1,7 @@
 'use client';
 
+import { hostFetch } from '@/lib/hostApi';
+
 import React, { useEffect, useState, useCallback } from 'react';
 import * as XLSX from 'xlsx';
 import { Users, Search, Download, RefreshCw } from 'lucide-react';
@@ -38,8 +40,7 @@ export default function ClientesPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(
-        `/api/host/customers?search=${encodeURIComponent(search)}&filter=${filter}&limit=120`,
+      const res = await hostFetch(`/api/host/customers?search=${encodeURIComponent(search)}&filter=${filter}&limit=120`,
         { cache: 'no-store' }
       );
       const data = await res.json();

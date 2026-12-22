@@ -1,5 +1,7 @@
 'use client';
 
+import { hostFetch } from '@/lib/hostApi';
+
 import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import {
@@ -81,7 +83,7 @@ export default function DashboardPage() {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch(`/api/host/dashboard?days=${period}`, { cache: 'no-store' });
+      const res = await hostFetch(`/api/host/dashboard?days=${period}`, { cache: 'no-store' });
       const json = await res.json();
       if (!res.ok) {
         setError(json.error || 'Não foi possível carregar os dados do HOST.FDB.');

@@ -1,5 +1,7 @@
 'use client';
 
+import { hostFetch } from '@/lib/hostApi';
+
 import React, { useEffect, useState, useCallback } from 'react';
 import * as XLSX from 'xlsx';
 import { Tag, Plus, Trash2, Search, Download, Check, Calendar } from 'lucide-react';
@@ -60,7 +62,7 @@ export default function EncartesPage() {
   const [promoPrice, setPromoPrice] = useState<Record<number, string>>({});
 
   const loadEncartes = useCallback(async () => {
-    const res = await fetch('/api/host/encartes', { cache: 'no-store' });
+    const res = await hostFetch('/api/host/encartes', { cache: 'no-store' });
     const data = await res.json();
     const list: Encarte[] = data.encartes || [];
     setEncartes(list);
@@ -70,7 +72,7 @@ export default function EncartesPage() {
   }, [selectedId]);
 
   const loadItems = useCallback(async (id: number) => {
-    const res = await fetch(`/api/host/encartes?id=${id}`, { cache: 'no-store' });
+    const res = await hostFetch(`/api/host/encartes?id=${id}`, { cache: 'no-store' });
     const data = await res.json();
     setItems(data.items || []);
   }, []);
@@ -89,7 +91,7 @@ export default function EncartesPage() {
       return;
     }
     const t = setTimeout(async () => {
-      const res = await fetch(`/api/host/products?search=${encodeURIComponent(prodSearch)}&limit=12`);
+      const res = await hostFetch(`/api/host/products?search=${encodeURIComponent(prodSearch)}&limit=12`);
       const data = await res.json();
       setProdResults(data.items || []);
     }, 250);
@@ -99,7 +101,7 @@ export default function EncartesPage() {
   const createEncarte = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!descricao.trim()) return;
-    await fetch('/api/host/encartes', {
+    await hostFetch('/api/host/encartes', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -117,7 +119,7 @@ export default function EncartesPage() {
   const addItem = async (prod: SearchProduct) => {
     if (!selectedId) return;
     const val = Number((promoPrice[prod.ID_PRODUTO] ?? String(prod.VALOR_VENDA)).replace(',', '.'));
-    await fetch('/api/host/encartes', {
+    await hostFetch('/api/host/encartes', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -134,7 +136,7 @@ export default function EncartesPage() {
   };
 
   const removeItem = async (itemId: number) => {
-    await fetch(`/api/host/encartes?itemId=${itemId}`, { method: 'DELETE' });
+    await hostFetch(`/api/host/encartes?itemId=${itemId}`, { method: 'DELETE' });
     if (selectedId) await loadItems(selectedId);
     await loadEncartes();
   };

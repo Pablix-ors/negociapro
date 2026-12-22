@@ -1,5 +1,7 @@
 'use client';
 
+import { hostFetch } from '@/lib/hostApi';
+
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -67,7 +69,7 @@ export default function Topbar() {
 
   const fetchNotifications = React.useCallback(async () => {
     try {
-      const res = await fetch('/api/host/notifications', { cache: 'no-store' });
+      const res = await hostFetch('/api/host/notifications', { cache: 'no-store' });
       const data = await res.json();
       const list: HostNotif[] = data.notifications || [];
       setRawNotifications(list);
@@ -150,9 +152,9 @@ export default function Topbar() {
     const t = setTimeout(async () => {
       try {
         const [cRes, pRes, sRes] = await Promise.all([
-          fetch(`/api/host/customers?search=${q}&limit=4`, { cache: 'no-store' }),
-          fetch(`/api/host/products?search=${q}&limit=4`, { cache: 'no-store' }),
-          fetch(`/api/host/sales?type=DAV&search=${q}&limit=4`, { cache: 'no-store' }),
+          hostFetch(`/api/host/customers?search=${q}&limit=4`, { cache: 'no-store' }),
+          hostFetch(`/api/host/products?search=${q}&limit=4`, { cache: 'no-store' }),
+          hostFetch(`/api/host/sales?type=DAV&search=${q}&limit=4`, { cache: 'no-store' }),
         ]);
         const [cData, pData, sData] = await Promise.all([cRes.json(), pRes.json(), sRes.json()]);
         setHostCustomers(cData.items || []);

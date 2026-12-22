@@ -1,5 +1,7 @@
 'use client';
 
+import { hostFetch, getAgentUrl, setAgentUrl, isRemoteProductionHost, DEFAULT_LOCAL_AGENT_URL } from '@/lib/hostApi';
+
 import React, { useEffect, useState, useRef } from 'react';
 import {
   Database,
@@ -67,13 +69,20 @@ export default function HostConfigPage() {
   const [database, setDatabase] = useState('c:\\TSD\\Host\\HOST.FDB');
   const [user, setUser] = useState('SYSDBA');
   const [password, setPassword] = useState('');
+  const [agentUrlInput, setAgentUrlInput] = useState('');
+  const [isRemote, setIsRemote] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setAgentUrlInput(getAgentUrl() || (isRemoteProductionHost() ? DEFAULT_LOCAL_AGENT_URL : ''));
+    setIsRemote(isRemoteProductionHost());
+  }, []);
 
   const loadConfig = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/host/config', { cache: 'no-store' });
+      const res = await hostFetch('/api/host/config', { cache: 'no-store' });
       const data: HostSummary = await res.json();
       setSummary(data);
       if (data.config) {
@@ -98,7 +107,7 @@ export default function HostConfigPage() {
     setSaving(true);
     setFeedback(null);
     try {
-      const res = await fetch('/api/host/config', {
+      const res = await hostFetch('/api/host/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ host, port: Number(port), database, user, password }),
@@ -126,7 +135,7 @@ export default function HostConfigPage() {
     try {
       const fd = new FormData();
       fd.append('file', file);
-      const res = await fetch('/api/host/upload', {
+      const res = await hostFetch('/api/host/upload', {
         method: 'POST',
         body: fd,
       });
@@ -213,6 +222,46 @@ export default function HostConfigPage() {
           {feedback.text}
         </div>
       )}
+
+      {/* Ponte Agente Local para uso em Produção (Cloudflare / Domínio) */}
+      <div className="bg-slate-900/80 border border-blue-500/30 rounded-2xl p-5 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-white flex items-center gap-2">
+              <Server className="w-4 h-4 text-blue-400" />
+              <span>Ponte Agente Local (Para uso em Domínio / Nuvem)</span>
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {isRemote
+                ? 'Você está acessando pelo domínio em produção. Execute "Iniciar-Agente-HostPro.bat" no PC onde está o HOST.FDB.'
+                : 'Em localhost o sistema conecta direto. Em produção, aponte para http://127.0.0.1:3055 ou URL do túnel.'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-3">
+          <input
+            type="text"
+            value={agentUrlInput}
+            onChange={(e) => setAgentUrlInput(e.target.value)}
+            placeholder="http://127.0.0.1:3055"
+            className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white font-mono focus:outline-none focus:border-blue-500"
+          />
+          <button
+            type="button"
+            onClick={async () => {
+              setAgentUrl(agentUrlInput);
+              setFeedback({ type: 'success', text: `URL da Ponte salva (${agentUrlInput || 'Localhost'}). Testando conexão...` });
+              await loadConfig();
+              await refreshHost();
+            }}
+            className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            <span>Aplicar Ponte & Reconectar</span>
+          </button>
+        </div>
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Upload direto de arquivo .FDB */}

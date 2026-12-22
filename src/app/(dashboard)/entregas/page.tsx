@@ -1,5 +1,7 @@
 'use client';
 
+import { hostFetch } from '@/lib/hostApi';
+
 import React, { useEffect, useState, useCallback } from 'react';
 import { Truck, Eye, X, RefreshCw } from 'lucide-react';
 
@@ -44,7 +46,7 @@ export default function EntregasPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/host/entregas?status=${status}`, { cache: 'no-store' });
+      const res = await hostFetch(`/api/host/entregas?status=${status}`, { cache: 'no-store' });
       const data = await res.json();
       setEntregas(data.entregas || []);
     } finally {
@@ -59,7 +61,7 @@ export default function EntregasPage() {
   const openItems = async (e: Entrega) => {
     setSelected(e);
     setItems([]);
-    const res = await fetch(`/api/host/entregas?id=${e.ID}`, { cache: 'no-store' });
+    const res = await hostFetch(`/api/host/entregas?id=${e.ID}`, { cache: 'no-store' });
     const data = await res.json();
     setItems(data.items || []);
   };

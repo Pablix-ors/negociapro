@@ -1,5 +1,7 @@
 'use client';
 
+import { hostFetch } from '@/lib/hostApi';
+
 import React, { useEffect, useState, useCallback } from 'react';
 import * as XLSX from 'xlsx';
 import { Wallet, ArrowUpRight, ArrowDownRight, Download, Eye, X, RefreshCw } from 'lucide-react';
@@ -57,7 +59,7 @@ export default function CaixaPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/host/caixa?mode=${mode}&dtIni=${dtIni}&dtFim=${dtFim}`, {
+      const res = await hostFetch(`/api/host/caixa?mode=${mode}&dtIni=${dtIni}&dtFim=${dtFim}`, {
         cache: 'no-store',
       });
       const data = await res.json();
@@ -79,7 +81,7 @@ export default function CaixaPage() {
   const openTurno = async (t: Turno) => {
     setSelectedTurno(t);
     setFechamentos([]);
-    const res = await fetch(`/api/host/caixa?caixaId=${t.ID}`, { cache: 'no-store' });
+    const res = await hostFetch(`/api/host/caixa?caixaId=${t.ID}`, { cache: 'no-store' });
     const data = await res.json();
     setFechamentos(data.fechamentos || []);
   };

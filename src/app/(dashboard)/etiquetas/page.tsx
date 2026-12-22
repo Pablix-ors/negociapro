@@ -1,5 +1,7 @@
 'use client';
 
+import { hostFetch } from '@/lib/hostApi';
+
 import React, { useEffect, useState } from 'react';
 import { Printer, Search, Plus, Trash2, Tag } from 'lucide-react';
 
@@ -25,7 +27,7 @@ export default function EtiquetasPage() {
 
   useEffect(() => {
     const t = setTimeout(async () => {
-      const res = await fetch(`/api/host/etiquetas?search=${encodeURIComponent(search)}`, {
+      const res = await hostFetch(`/api/host/etiquetas?search=${encodeURIComponent(search)}`, {
         cache: 'no-store',
       });
       const data = await res.json();

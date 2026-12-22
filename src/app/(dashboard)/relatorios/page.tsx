@@ -1,5 +1,7 @@
 'use client';
 
+import { hostFetch } from '@/lib/hostApi';
+
 import React, { useEffect, useState, useCallback } from 'react';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
@@ -32,8 +34,7 @@ export default function RelatoriosPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(
-        `/api/host/reports?report=${report}&dtIni=${dtIni}&dtFim=${dtFim}`,
+      const res = await hostFetch(`/api/host/reports?report=${report}&dtIni=${dtIni}&dtFim=${dtFim}`,
         { cache: 'no-store' }
       );
       const data = await res.json();

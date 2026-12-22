@@ -1,5 +1,7 @@
 'use client';
 
+import { hostFetch } from '@/lib/hostApi';
+
 import React, { useEffect, useState } from 'react';
 import { Sliders, Save, Mail, FolderOpen, CheckCircle2 } from 'lucide-react';
 
@@ -15,7 +17,7 @@ export default function PreferenciasContabilidadePage() {
   const [savedMsg, setSavedMsg] = useState('');
 
   useEffect(() => {
-    fetch('/api/host/preferences', { cache: 'no-store' })
+    hostFetch('/api/host/preferences', { cache: 'no-store' })
       .then((r) => r.json())
       .then((d) => {
         setAccountingName(d.accountingName || 'Contabilidade');
@@ -33,7 +35,7 @@ export default function PreferenciasContabilidadePage() {
     setSaving(true);
     setSavedMsg('');
     try {
-      const res = await fetch('/api/host/preferences', {
+      const res = await hostFetch('/api/host/preferences', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

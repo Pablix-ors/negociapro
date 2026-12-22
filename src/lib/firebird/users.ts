@@ -101,10 +101,10 @@ export function getHostUsers(): HostUser[] {
         return parsed;
       }
     }
+    fs.writeFileSync(USERS_FILE, JSON.stringify(DEFAULT_USERS, null, 2), 'utf-8');
   } catch (err) {
     console.error('Erro ao ler host-users.json:', err);
   }
-  fs.writeFileSync(USERS_FILE, JSON.stringify(DEFAULT_USERS, null, 2), 'utf-8');
   return DEFAULT_USERS;
 }
 

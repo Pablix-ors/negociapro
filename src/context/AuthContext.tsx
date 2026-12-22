@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { Profile, Company } from '@/types/database';
+import { hostFetch } from '@/lib/hostApi';
 
 interface AuthContextType {
   user: Profile | null;
@@ -57,7 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshHost = useCallback(async () => {
     try {
-      const res = await fetch('/api/host/config', { cache: 'no-store' });
+      const res = await hostFetch('/api/host/config', { cache: 'no-store' });
       const data = await res.json();
       setHostConnected(Boolean(data.connected));
       setHostDatabase(data.config?.database || '');
@@ -135,7 +136,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = async (email: string, pass: string) => {
     try {
-      const res = await fetch('/api/host/users', {
+      const res = await hostFetch('/api/host/users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'login', username: email, password: pass }),

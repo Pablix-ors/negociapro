@@ -1,5 +1,7 @@
 'use client';
 
+import { hostFetch, getHostApiUrl } from '@/lib/hostApi';
+
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   FileArchive,
@@ -63,7 +65,7 @@ export default function XmlsContabilidadePage() {
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
-    fetch('/api/host/preferences', { cache: 'no-store' })
+    hostFetch('/api/host/preferences', { cache: 'no-store' })
       .then((r) => r.json())
       .then((d) => {
         if (d.accountingEmail) setEmail(d.accountingEmail);
@@ -75,7 +77,7 @@ export default function XmlsContabilidadePage() {
     setLoading(true);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/host/xmls?year=${year}&month=${month}&modelo=${modelo}`, {
+      const res = await hostFetch(`/api/host/xmls?year=${year}&month=${month}&modelo=${modelo}`, {
         cache: 'no-store',
       });
       const data = await res.json();
@@ -92,7 +94,7 @@ export default function XmlsContabilidadePage() {
   }, [load]);
 
   const handleDownloadZip = () => {
-    window.location.href = `/api/host/xmls?year=${year}&month=${month}&modelo=${modelo}&download=zip`;
+    window.location.href = getHostApiUrl(`/api/host/xmls?year=${year}&month=${month}&modelo=${modelo}&download=zip`);
   };
 
   const handleSendEmail = async (e: React.FormEvent) => {
@@ -100,7 +102,7 @@ export default function XmlsContabilidadePage() {
     setSending(true);
     setFeedback(null);
     try {
-      const res = await fetch('/api/host/xmls', {
+      const res = await hostFetch('/api/host/xmls', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ year, month, modelo, email }),
