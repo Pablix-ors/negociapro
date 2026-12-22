@@ -1,692 +1,524 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
+import {
+  UserCheck,
+  Plus,
+  Edit2,
+  Trash2,
+  Eye,
+  EyeOff,
+  Shield,
+  Check,
+  X,
+  LogIn,
+} from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { useData } from '@/context/DataContext';
-import { UserCheck, Plus, Shield, User, Check, X, Trash2, AlertTriangle, Loader2, Send, RefreshCw } from 'lucide-react';
-import { Profile, UserRole } from '@/types/database';
 
-const DEFAULT_USERS: Profile[] = [
-  {
-    id: 'b0000000-0000-0000-0000-000000000001',
-    company_id: 'a0000000-0000-0000-0000-000000000001',
-    name: 'Carlos Vendedor Master',
-    email: 'admin@negociapro.com.br',
-    role: 'ADMIN',
-    phone: '(11) 99999-8888',
-    active: true,
-  },
-  {
-    id: 'b0000000-0000-0000-0000-000000000002',
-    company_id: 'a0000000-0000-0000-0000-000000000001',
-    name: 'Fernanda Gerente Comercial',
-    email: 'gerente@negociapro.com.br',
-    role: 'GERENTE',
-    phone: '(11) 98888-7777',
-    active: true,
-  },
-  {
-    id: 'b0000000-0000-0000-0000-000000000003',
-    company_id: 'a0000000-0000-0000-0000-000000000001',
-    name: 'Lucas Vendedor Externo',
-    email: 'lucas.vendas@negociapro.com.br',
-    role: 'VENDEDOR',
-    phone: '(11) 97777-6666',
-    active: true,
-  },
-];
+type PermissionKey =
+  | 'dashboard'
+  | 'vendas'
+  | 'clientes'
+  | 'produtos'
+  | 'encartes'
+  | 'conferencia'
+  | 'caixa'
+  | 'entregas'
+  | 'etiquetas'
+  | 'financeiro'
+  | 'xmls'
+  | 'relatorios'
+  | 'host-config'
+  | 'preferencias'
+  | 'usuarios';
 
-export default function UsuariosConfigPage() {
-  const { user, company } = useAuth();
-  const { professionals, deleteProfessional } = useData();
+type UserProfilePreset =
+  | 'ADMIN'
+  | 'GERENTE'
+  | 'FINANCEIRO'
+  | 'ESTOQUE'
+  | 'VENDEDOR'
+  | 'PERSONALIZADO';
 
-  const [usersList, setUsersList] = useState<Profile[]>([]);
-  const [loadingUsers, setLoadingUsers] = useState(false);
-  const [showModal, setShowModal] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newEmail, setNewEmail] = useState('');
-  const [newRole, setNewRole] = useState<UserRole>('VENDEDOR');
-  const [userToDelete, setUserToDelete] = useState<Profile | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
-  const [resendingInviteEmail, setResendingInviteEmail] = useState<string | null>(null);
+interface HostUser {
+  id: string;
+  name: string;
+  username: string;
+  password: string;
+  profile: UserProfilePreset;
+  permissions: PermissionKey[];
+  active: boolean;
+  createdAt: string;
+}
 
-  const isDemo = !company || company.id === 'a0000000-0000-0000-0000-000000000001' || company.id === 'demo-company';
-  const targetCompanyId = company?.id || user?.company_id || '';
-  const tenantStorageKey = targetCompanyId ? `negociapro_users_list_tenant_${targetCompanyId}` : 'negociapro_users_list';
+interface PermMeta {
+  key: PermissionKey;
+  label: string;
+  group: 'Operacional' | 'Gestão' | 'Sistema';
+}
 
-  // Carregar usuários salvos do banco Supabase e sincronizar com localStorage
+const PROFILE_LABELS: Record<UserProfilePreset, { label: string; desc: string }> = {
+  ADMIN: { label: 'Administrador', desc: 'Acesso total a todos os módulos e configurações' },
+  GERENTE: { label: 'Gerente', desc: 'Gestão completa sem mexer no banco/usuários' },
+  FINANCEIRO: { label: 'Financeiro', desc: 'Caixa, Contas a Pagar/Receber, XMLs e Relatórios' },
+  ESTOQUE: { label: 'Estoque', desc: 'Produtos, Encartes, Conferência, Entregas e Etiquetas' },
+  VENDEDOR: { label: 'Vendedor', desc: 'Vendas, Clientes, Produtos, Encartes e Etiquetas' },
+  PERSONALIZADO: { label: 'Personalizado', desc: 'Escolha exatamente quais abas o usuário pode ver' },
+};
+
+export default function UsuariosPermissoesPage() {
+  const { switchLocalUser } = useAuth();
+  const [users, setUsers] = useState<HostUser[]>([]);
+  const [allPerms, setAllPerms] = useState<PermMeta[]>([]);
+  const [presets, setPresets] = useState<Record<string, PermissionKey[]>>({});
+  const [loading, setLoading] = useState(true);
+
+  // Modal state
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [profile, setProfile] = useState<UserProfilePreset>('VENDEDOR');
+  const [permissions, setPermissions] = useState<PermissionKey[]>([]);
+  const [active, setActive] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  // Ver senha na tabela (por ID)
+  const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/host/users', { cache: 'no-store' });
+      const data = await res.json();
+      setUsers(data.users || []);
+      setAllPerms(data.allPermissions || []);
+      setPresets(data.presets || {});
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    let isMounted = true;
+    load();
+  }, [load]);
 
-    async function loadUsers() {
-      // 1. Carregamento inicial rápido do cache local
-      const raw = localStorage.getItem(tenantStorageKey);
-      const generalRaw = localStorage.getItem('negociapro_users_list');
-      let cached: Profile[] = [];
-      if (raw) {
-        try { cached = JSON.parse(raw); } catch {}
-      } else if (generalRaw) {
-        try {
-          const parsed = JSON.parse(generalRaw);
-          cached = parsed.filter((u: any) => !targetCompanyId || u.company_id === targetCompanyId);
-        } catch {}
-      }
-
-      // 3. Mesclar com profissionais cadastrados no contexto que tenham e-mail
-      if (professionals && professionals.length > 0) {
-        professionals.forEach(p => {
-          if (p.email && p.email.trim()) {
-            const cleanEmail = p.email.trim().toLowerCase();
-            const exists = cached.some(u => u.email.toLowerCase() === cleanEmail);
-            if (!exists) {
-              const roleTitleLower = (p.role_title || '').toLowerCase();
-              let inferredRole: UserRole = 'VENDEDOR';
-              if (roleTitleLower.includes('admin') || roleTitleLower.includes('administrador')) inferredRole = 'ADMIN';
-              else if (roleTitleLower.includes('gerente')) inferredRole = 'GERENTE';
-
-              cached.push({
-                id: p.id || `prof-${Date.now()}`,
-                company_id: p.company_id || targetCompanyId,
-                name: p.name,
-                email: cleanEmail,
-                role: inferredRole,
-                phone: p.phone,
-                active: p.active ?? true,
-              });
-            }
-          }
-        });
-      }
-
-      if (!isDemo && cached.length > 0) {
-        const sanitized = cached.filter(u => u.company_id !== 'a0000000-0000-0000-0000-000000000001' && u.name !== 'Carlos Vendedor Master');
-        if (isMounted) setUsersList(sanitized);
-      } else if (isDemo) {
-        if (isMounted) setUsersList(cached.length > 0 ? cached : DEFAULT_USERS);
-      }
-
-      // 2. Se não for demo e tiver targetCompanyId, buscar do banco de dados remoto
-      if (!isDemo && targetCompanyId) {
-        setLoadingUsers(true);
-        try {
-          const res = await fetch(`/api/users/list?companyId=${encodeURIComponent(targetCompanyId)}`);
-          const data = await res.json();
-          if (res.ok && data.success && Array.isArray(data.users)) {
-            let serverUsers: Profile[] = data.users;
-
-            // Se o usuário atual logado não estiver na lista retornada do banco, incluir
-            if (user && !serverUsers.some(u => u.email.toLowerCase() === user.email.toLowerCase())) {
-              serverUsers = [user, ...serverUsers];
-            }
-
-            // Mesclar também com usuários locais que ainda não foram sincronizados
-            cached.forEach(locU => {
-              if (!serverUsers.some(su => su.email.toLowerCase() === locU.email.toLowerCase())) {
-                serverUsers.push(locU);
-              }
-            });
-
-            // Mesclar também quaisquer profissionais com e-mail
-            if (professionals && professionals.length > 0) {
-              professionals.forEach(p => {
-                if (p.email && p.email.trim()) {
-                  const cleanEmail = p.email.trim().toLowerCase();
-                  if (!serverUsers.some(su => su.email.toLowerCase() === cleanEmail)) {
-                    const roleTitleLower = (p.role_title || '').toLowerCase();
-                    let inferredRole: UserRole = 'VENDEDOR';
-                    if (roleTitleLower.includes('admin') || roleTitleLower.includes('administrador')) inferredRole = 'ADMIN';
-                    else if (roleTitleLower.includes('gerente')) inferredRole = 'GERENTE';
-
-                    serverUsers.push({
-                      id: p.id,
-                      company_id: p.company_id || targetCompanyId,
-                      name: p.name,
-                      email: cleanEmail,
-                      role: inferredRole,
-                      phone: p.phone,
-                      active: p.active ?? true,
-                    });
-                  }
-                }
-              });
-            }
-
-            if (isMounted) {
-              setUsersList(serverUsers);
-              localStorage.setItem(tenantStorageKey, JSON.stringify(serverUsers));
-              localStorage.setItem('negociapro_users_list', JSON.stringify(serverUsers));
-            }
-          }
-        } catch (err) {
-          console.warn('Não foi possível sincronizar usuários com a nuvem:', err);
-        } finally {
-          if (isMounted) setLoadingUsers(false);
-        }
-      }
-    }
-
-    loadUsers();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [tenantStorageKey, targetCompanyId, isDemo, user, professionals]);
-
-  const saveUsersState = (newList: Profile[]) => {
-    setUsersList(newList);
-    localStorage.setItem(tenantStorageKey, JSON.stringify(newList));
-    localStorage.setItem('negociapro_users_list', JSON.stringify(newList));
+  const openNewModal = () => {
+    setEditingId(null);
+    setName('');
+    setUsername('');
+    setPassword('');
+    setShowPassword(false);
+    setProfile('VENDEDOR');
+    setPermissions(presets.VENDEDOR || ['dashboard', 'vendas', 'clientes', 'produtos']);
+    setActive(true);
+    setErrorMsg('');
+    setModalOpen(true);
   };
 
-  const handleAddUser = async (e: React.FormEvent) => {
+  const openEditModal = (u: HostUser) => {
+    setEditingId(u.id);
+    setName(u.name);
+    setUsername(u.username);
+    setPassword(u.password);
+    setShowPassword(false);
+    setProfile(u.profile);
+    setPermissions(u.permissions || []);
+    setActive(u.active);
+    setErrorMsg('');
+    setModalOpen(true);
+  };
+
+  const handleSelectProfile = (p: UserProfilePreset) => {
+    setProfile(p);
+    if (p !== 'PERSONALIZADO' && presets[p]) {
+      setPermissions(presets[p]);
+    }
+  };
+
+  const togglePermission = (key: PermissionKey) => {
+    setProfile('PERSONALIZADO');
+    setPermissions((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newEmail || !newEmail.includes('@')) return;
-
-    const companyIdToUse = targetCompanyId || 'demo-company';
-    const targetCompanyName = company?.trade_name || company?.name || 'Minha Empresa';
-
-    const newUser: Profile = {
-      id: `usr-${Date.now()}`,
-      company_id: companyIdToUse,
-      name: newName || newEmail.split('@')[0],
-      email: newEmail.trim().toLowerCase(),
-      role: newRole,
-      active: true,
-    };
-    saveUsersState([...usersList, newUser]);
-    setShowModal(false);
-
-    // Disparar convite oficial do Supabase Auth via Brevo SMTP
+    setSaving(true);
+    setErrorMsg('');
     try {
-      await fetch('/api/auth/convite', {
+      const res = await fetch('/api/host/users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name: newName,
-          email: newEmail.trim(),
-          role: newRole,
-          companyId: companyIdToUse,
-          companyName: targetCompanyName,
+          id: editingId,
+          name,
+          username,
+          password,
+          profile,
+          permissions,
+          active,
         }),
       });
-      setFeedbackMessage({ type: 'success', text: `Convite enviado com sucesso para ${newEmail}!` });
-      setTimeout(() => setFeedbackMessage(null), 4000);
-    } catch (err) {
-      console.error('Erro ao enviar convite:', err);
-    }
-
-    setNewName('');
-    setNewEmail('');
-  };
-
-  const isAdmin = user?.role === 'ADMIN';
-  const [updatingRoleId, setUpdatingRoleId] = useState<string | null>(null);
-  const [feedbackMessage, setFeedbackMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-
-  const handleRoleChange = async (userId: string, userEmail: string, newRole: UserRole) => {
-    if (!isAdmin) {
-      setFeedbackMessage({ type: 'error', text: 'Apenas administradores podem alterar o cargo de usuários.' });
-      setTimeout(() => setFeedbackMessage(null), 3000);
-      return;
-    }
-
-    setUpdatingRoleId(userId);
-
-    // 1. Atualizar imediatamente no estado local e localStorage
-    const updated = usersList.map((u) => (u.id === userId ? { ...u, role: newRole } : u));
-    saveUsersState(updated);
-
-    // Se o usuário atual for o mesmo alterado, atualizar o contexto local
-    if (user && (user.id === userId || user.email.toLowerCase() === userEmail.toLowerCase())) {
-      const updatedProfile = { ...user, role: newRole };
-      localStorage.setItem('negociapro_user', JSON.stringify(updatedProfile));
-    }
-
-    // 2. Persistir no Supabase via API backend
-    try {
-      const res = await fetch('/api/users/role', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId,
-          email: userEmail,
-          newRole,
-          requesterRole: user?.role || 'ADMIN',
-        }),
-      });
-
       const data = await res.json();
-      if (res.ok && data.success) {
-        setFeedbackMessage({ type: 'success', text: `Cargo atualizado para ${newRole} com sucesso!` });
+      if (!res.ok) {
+        setErrorMsg(data.error || 'Erro ao salvar usuário.');
       } else {
-        setFeedbackMessage({ type: 'error', text: data.message || 'Erro ao sincronizar novo cargo no servidor.' });
+        setUsers(data.users || []);
+        setModalOpen(false);
       }
     } catch {
-      setFeedbackMessage({ type: 'success', text: `Cargo alterado localmente para ${newRole}.` });
+      setErrorMsg('Erro de comunicação com o servidor.');
     } finally {
-      setUpdatingRoleId(null);
-      setTimeout(() => setFeedbackMessage(null), 3500);
+      setSaving(false);
     }
   };
 
-  const toggleUserStatus = (id: string) => {
-    const updated = usersList.map((u) => (u.id === id ? { ...u, active: !u.active } : u));
-    saveUsersState(updated);
-  };
-
-  const handleDeleteUser = async () => {
-    if (!userToDelete) return;
-    if (!isAdmin) {
-      setFeedbackMessage({ type: 'error', text: 'Apenas administradores podem excluir usuários.' });
-      return;
-    }
-
-    // Não permitir que o usuário exclua a si mesmo diretamente
-    if (user && (user.id === userToDelete.id || user.email.toLowerCase() === userToDelete.email.toLowerCase())) {
-      setFeedbackMessage({ type: 'error', text: 'Você não pode excluir o seu próprio usuário logado.' });
-      setUserToDelete(null);
-      return;
-    }
-
-    setIsDeleting(true);
-
-    try {
-      // 1. Chamar API para remover do banco e auth
-      await fetch('/api/users/list', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: userToDelete.id,
-          email: userToDelete.email,
-          companyId: targetCompanyId,
-          requesterRole: user?.role || 'ADMIN',
-        }),
-      });
-
-      // 2. Atualizar estado local de usuários
-      const updated = usersList.filter((u) => u.id !== userToDelete.id && u.email.toLowerCase() !== userToDelete.email.toLowerCase());
-      saveUsersState(updated);
-
-      // 3. Sincronizar e remover também da lista de profissionais se existir com o mesmo email
-      if (userToDelete.email) {
-        const matchingProf = professionals.find(p => p.email?.toLowerCase() === userToDelete.email.toLowerCase());
-        if (matchingProf) {
-          deleteProfessional(matchingProf.id);
-        }
-      }
-
-      setFeedbackMessage({ type: 'success', text: `Usuário e profissional ${userToDelete.name} excluído com sucesso!` });
-    } catch {
-      const updated = usersList.filter((u) => u.id !== userToDelete.id);
-      saveUsersState(updated);
-      setFeedbackMessage({ type: 'success', text: `Usuário ${userToDelete.name} removido da lista.` });
-    } finally {
-      setIsDeleting(false);
-      setUserToDelete(null);
-      setTimeout(() => setFeedbackMessage(null), 3500);
+  const handleDelete = async (id: string) => {
+    const res = await fetch(`/api/host/users?id=${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    const data = await res.json();
+    if (res.ok && data.users) {
+      setUsers(data.users);
     }
   };
 
-  const handleResendInvite = async (targetUser: Profile) => {
-    if (!targetUser.email) return;
-    setResendingInviteEmail(targetUser.email);
-
-    try {
-      const companyIdToUse = targetCompanyId || 'demo-company';
-      const targetCompanyName = company?.trade_name || company?.name || 'Minha Empresa';
-
-      const res = await fetch('/api/auth/convite', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: targetUser.name,
-          email: targetUser.email,
-          role: targetUser.role,
-          companyId: companyIdToUse,
-          companyName: targetCompanyName,
-        }),
-      });
-
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setFeedbackMessage({ type: 'success', text: `Convite reenviado com sucesso para ${targetUser.email} via Brevo!` });
-      } else {
-        setFeedbackMessage({ type: 'error', text: data.message || 'Erro ao reenviar convite via Brevo.' });
-      }
-    } catch (err: any) {
-      setFeedbackMessage({ type: 'error', text: 'Falha na conexão ao reenviar convite.' });
-    } finally {
-      setResendingInviteEmail(null);
-      setTimeout(() => setFeedbackMessage(null), 4500);
-    }
-  };
+  const groups: Array<'Operacional' | 'Gestão' | 'Sistema'> = ['Operacional', 'Gestão', 'Sistema'];
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
-      {/* Feedback Banner */}
-      {feedbackMessage && (
-        <div
-          className={`p-3.5 rounded-xl border text-xs font-bold flex items-center justify-between animate-in fade-in ${
-            feedbackMessage.type === 'success'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-rose-50 border-rose-200 text-rose-800'
-          }`}
-        >
-          <span>{feedbackMessage.text}</span>
-          <button
-            type="button"
-            onClick={() => setFeedbackMessage(null)}
-            className="text-slate-400 hover:text-slate-600"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
-      {/* Header */}
+    <div className="space-y-6 max-w-6xl mx-auto">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black tracking-tight text-slate-900">
-            Equipe e Perfis de Acesso (RBAC)
+          <h1 className="text-2xl font-black text-white tracking-tight flex items-center gap-2.5">
+            <UserCheck className="w-6 h-6 text-blue-400" />
+            <span>Usuários & Permissões</span>
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Gerencie administradores, gerentes e vendedores com permissões granulares por empresa.
+          <p className="text-xs text-slate-400 mt-1">
+            Crie usuários, escolha perfis pré-definidos ou personalize exatamente quais módulos cada operador pode acessar.
           </p>
         </div>
 
-        {isAdmin && (
-          <button
-            type="button"
-            onClick={() => setShowModal(true)}
-            className="inline-flex items-center space-x-1.5 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-blue-600/20 active:scale-95 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Convidar Usuário</span>
-          </button>
-        )}
-      </div>
-
-      {/* Cards de Permissões */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-          <span className="px-2 py-0.5 rounded text-[10px] font-black bg-rose-50 text-rose-700">ADMIN</span>
-          <p className="text-xs text-slate-600 mt-2 font-medium">
-            Acesso total ao sistema, faturamento, relatórios, configurações de empresa e gestão de usuários.
-          </p>
-        </div>
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-          <span className="px-2 py-0.5 rounded text-[10px] font-black bg-indigo-50 text-indigo-700">GERENTE</span>
-          <p className="text-xs text-slate-600 mt-2 font-medium">
-            Supervisão de clientes, produtos, autorização de preços abaixo do mínimo e relatórios comerciais.
-          </p>
-        </div>
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-          <span className="px-2 py-0.5 rounded text-[10px] font-black bg-blue-50 text-blue-700">VENDEDOR</span>
-          <p className="text-xs text-slate-600 mt-2 font-medium">
-            Cadastro de clientes, abertura de vendas e consulta instantânea do histórico de preços negociados.
-          </p>
-        </div>
+        <button
+          type="button"
+          onClick={openNewModal}
+          className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-2 shadow-lg shadow-blue-600/20 cursor-pointer self-start"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Novo Usuário</span>
+        </button>
       </div>
 
       {/* Tabela de Usuários */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-        <table className="w-full text-left text-xs">
-          <thead className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
-            <tr>
-              <th className="p-4">Nome do Usuário</th>
-              <th className="p-4">E-mail</th>
-              <th className="p-4">Perfil de Acesso</th>
-              <th className="p-4 text-center">Status</th>
-              <th className="p-4 text-center">Ações</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-              {usersList.map((u) => {
-                const isOwnerAccount = company?.email && u.email.toLowerCase() === company.email.toLowerCase();
-                const isSelf = user && (user.id === u.id || user.email.toLowerCase() === u.email.toLowerCase());
-
+      <div className="bg-slate-900/80 border border-slate-800 rounded-2xl overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-950/80 text-slate-400 uppercase text-[10px] font-bold border-b border-slate-800">
+              <tr>
+                <th className="px-4 py-3">Nome</th>
+                <th className="px-4 py-3">Login</th>
+                <th className="px-4 py-3">Senha</th>
+                <th className="px-4 py-3">Perfil</th>
+                <th className="px-4 py-3">Permissões</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Ações</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/70">
+              {users.map((u) => {
+                const isRevealed = Boolean(revealedIds[u.id]);
                 return (
-                <tr key={u.id} className="hover:bg-slate-50 transition-colors">
-                  <td className="p-4">
-                    <div className="flex items-center space-x-2">
-                      <span className="font-bold text-slate-900">{u.name}</span>
-                      {isOwnerAccount && (
-                        <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-purple-50 text-purple-700 border border-purple-200">
-                          TITULAR
-                        </span>
-                      )}
-                      {isSelf && (
-                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-50 text-blue-600 border border-blue-100">
-                          VOCÊ
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="p-4 text-slate-600 font-mono text-[11px]">{u.email}</td>
-                  <td className="p-4">
-                    {isAdmin && !isOwnerAccount ? (
-                      <div className="inline-flex items-center space-x-1.5">
-                        <select
-                          value={u.role}
-                          disabled={updatingRoleId === u.id}
-                          onChange={(e) => handleRoleChange(u.id, u.email, e.target.value as UserRole)}
-                          title="Alterar cargo deste colaborador"
-                          className={`text-[11px] font-bold rounded-lg px-2.5 py-1 border cursor-pointer transition-all outline-hidden focus:ring-2 focus:ring-blue-500 ${
-                            u.role === 'ADMIN'
-                              ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100/70'
-                              : u.role === 'GERENTE'
-                              ? 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100/70'
-                              : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100/70'
-                          } ${updatingRoleId === u.id ? 'opacity-50 pointer-events-none' : ''}`}
+                  <tr key={u.id} className="hover:bg-slate-800/40">
+                    <td className="px-4 py-3 font-bold text-white">{u.name}</td>
+                    <td className="px-4 py-3 font-mono text-slate-300">{u.username}</td>
+                    <td className="px-4 py-3">
+                      <div className="inline-flex items-center gap-1.5 font-mono text-slate-300">
+                        <span>{isRevealed ? u.password : '••••••'}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRevealedIds((prev) => ({ ...prev, [u.id]: !prev[u.id] }))
+                          }
+                          title={isRevealed ? 'Ocultar senha' : 'Ver senha'}
+                          className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
                         >
-                          <option value="ADMIN">ADMIN</option>
-                          <option value="GERENTE">GERENTE</option>
-                          <option value="VENDEDOR">VENDEDOR</option>
-                        </select>
-                        {updatingRoleId === u.id && (
-                          <div className="w-3.5 h-3.5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
-                        )}
+                          {isRevealed ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
                       </div>
-                    ) : (
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-500/15 text-blue-400 border border-blue-500/20">
+                        {PROFILE_LABELS[u.profile]?.label || u.profile}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-slate-300">
+                      {u.permissions?.length || 0} de {allPerms.length || 15} abas
+                    </td>
+                    <td className="px-4 py-3">
                       <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          u.role === 'ADMIN'
-                            ? 'bg-rose-50 text-rose-700'
-                            : u.role === 'GERENTE'
-                            ? 'bg-indigo-50 text-indigo-700'
-                            : 'bg-blue-50 text-blue-700'
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          u.active
+                            ? 'bg-emerald-500/15 text-emerald-400'
+                            : 'bg-rose-500/15 text-rose-400'
                         }`}
                       >
-                        {u.role} {isOwnerAccount ? '(DONO)' : ''}
+                        {u.active ? 'ATIVO' : 'INATIVO'}
                       </span>
-                    )}
-                  </td>
-                  <td className="p-4 text-center">
-                    {u.active ? (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">
-                        Ativo
-                      </span>
-                    ) : (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500">
-                        Desativado
-                      </span>
-                    )}
-                  </td>
-                  <td className="p-4 text-center">
-                    {isAdmin ? (
-                      <div className="flex items-center justify-center space-x-2">
-                        {isOwnerAccount || isSelf ? (
-                          <span className="text-[11px] text-slate-400 italic">Conta Principal</span>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => handleResendInvite(u)}
-                              disabled={resendingInviteEmail === u.email}
-                              className="inline-flex items-center space-x-1 text-[11px] font-bold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-2 py-1 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-                              title="Reenviar e-mail de convite via Brevo"
-                            >
-                              {resendingInviteEmail === u.email ? (
-                                <RefreshCw className="w-3 h-3 animate-spin" />
-                              ) : (
-                                <Send className="w-3 h-3" />
-                              )}
-                              <span>Reenviar Convite</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => toggleUserStatus(u.id)}
-                              className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 underline cursor-pointer ml-1"
-                            >
-                              {u.active ? 'Desativar' : 'Reativar'}
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => setUserToDelete(u)}
-                              className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
-                              title="Excluir este usuário"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => switchLocalUser(u)}
+                          title="Testar acesso deste usuário"
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <LogIn className="w-3.5 h-3.5" />
+                          <span>Usar</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(u)}
+                          title="Editar usuário e permissões"
+                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        {u.id !== 'admin-1' && (
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(u.id)}
+                            title="Excluir usuário"
+                            className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         )}
                       </div>
-                    ) : (
-                      <span className="text-[11px] text-slate-400 font-medium">Sem permissão</span>
-                    )}
+                    </td>
+                  </tr>
+                );
+              })}
+              {!loading && users.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
+                    Nenhum usuário cadastrado.
                   </td>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
-      {/* Modal Confirmar Exclusão de Usuário */}
-      {userToDelete && (
-        <div
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setUserToDelete(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs animate-in fade-in duration-200 cursor-pointer"
-        >
-          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl p-6 border border-slate-100 space-y-4 cursor-default">
-            <div className="flex items-center space-x-3 text-rose-600">
-              <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-5 h-5" />
+      {/* Modal Criar / Editar Usuário */}
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSave}
+            className="bg-slate-900 border border-slate-800 rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-5"
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Shield className="w-5 h-5 text-blue-400" />
+                <h2 className="text-base font-black text-white">
+                  {editingId ? 'Editar Usuário & Permissões' : 'Cadastrar Novo Usuário'}
+                </h2>
               </div>
-              <div>
-                <h3 className="text-base font-bold text-slate-900">Excluir Usuário</h3>
-                <p className="text-xs text-slate-500">Esta ação revoga o acesso deste colaborador.</p>
-              </div>
-            </div>
-
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs space-y-1">
-              <p className="font-bold text-slate-800">{userToDelete.name}</p>
-              <p className="text-slate-500 font-mono text-[11px]">{userToDelete.email}</p>
-              <p className="text-[11px] text-slate-600">
-                Cargo atual: <strong className="text-blue-600">{userToDelete.role}</strong>
-              </p>
-            </div>
-
-            <p className="text-xs text-slate-600">
-              Tem certeza de que deseja remover este usuário da equipe? Ele não poderá mais acessar o sistema deste estabelecimento.
-            </p>
-
-            <div className="flex justify-end space-x-2 pt-2">
               <button
                 type="button"
-                disabled={isDeleting}
-                onClick={() => setUserToDelete(null)}
-                className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer"
+                onClick={() => setModalOpen(false)}
+                className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
               >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={isDeleting}
-                onClick={handleDeleteUser}
-                className="inline-flex items-center space-x-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-rose-600 hover:bg-rose-700 text-white transition-all shadow-md shadow-rose-600/20 cursor-pointer disabled:opacity-50"
-              >
-                {isDeleting ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Excluindo...</span>
-                  </>
-                ) : (
-                  <>
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Confirmar Exclusão</span>
-                  </>
-                )}
+                <X className="w-4 h-4" />
               </button>
             </div>
-          </div>
-        </div>
-      )}
 
-      {/* Modal Convidar Usuário */}
-      {showModal && (
-        <div
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowModal(false);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs cursor-pointer"
-        >
-          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl p-6 border border-slate-100 cursor-default">
-            <h3 className="text-base font-bold text-slate-900 mb-4">Adicionar Novo Membro</h3>
-            <form onSubmit={handleAddUser} className="space-y-4">
+            {errorMsg && (
+              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-bold">
+                {errorMsg}
+              </div>
+            )}
+
+            {/* Dados básicos */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Nome</label>
+                <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+                  Nome Completo
+                </label>
                 <input
                   type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Ex: Maria Silva"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white"
                   required
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900"
                 />
               </div>
+
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">E-mail</label>
+                <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+                  Login / Usuário
+                </label>
                 <input
-                  type="email"
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Ex: maria"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white"
                   required
-                  value={newEmail}
-                  onChange={(e) => setNewEmail(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900"
                 />
               </div>
+
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Perfil de Acesso</label>
-                <select
-                  value={newRole}
-                  onChange={(e) => setNewRole(e.target.value as UserRole)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800"
-                >
-                  <option value="VENDEDOR">VENDEDOR</option>
-                  <option value="GERENTE">GERENTE</option>
-                  <option value="ADMIN">ADMIN</option>
-                </select>
+                <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+                  Senha
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Digite a senha"
+                    className="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white"
+                    required={!editingId}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    title={showPassword ? 'Ocultar senha' : 'Ver senha'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-white cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
-              <div className="flex justify-end space-x-2 pt-2">
+            </div>
+
+            {/* Perfis Pré-definidos */}
+            <div className="space-y-2">
+              <label className="block text-[11px] font-bold uppercase text-slate-400">
+                Perfil Pré-definido (ou Personalize abaixo)
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {(Object.keys(PROFILE_LABELS) as UserProfilePreset[]).map((pKey) => {
+                  const info = PROFILE_LABELS[pKey];
+                  const selected = profile === pKey;
+                  return (
+                    <button
+                      key={pKey}
+                      type="button"
+                      onClick={() => handleSelectProfile(pKey)}
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                        selected
+                          ? 'bg-blue-600/20 border-blue-500 text-white'
+                          : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <p className="text-xs font-bold">{info.label}</p>
+                      <p className="text-[10px] text-slate-400 mt-0.5 leading-tight">{info.desc}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Permissões por Módulo */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] font-bold uppercase text-slate-400">
+                  Permissões de Acesso ({permissions.length} selecionadas)
+                </label>
+                <div className="flex items-center gap-2 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfile('ADMIN');
+                      setPermissions(allPerms.map((p) => p.key));
+                    }}
+                    className="text-blue-400 hover:underline font-bold cursor-pointer"
+                  >
+                    Marcar todas
+                  </button>
+                  <span className="text-slate-600">•</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfile('PERSONALIZADO');
+                      setPermissions(['dashboard']);
+                    }}
+                    className="text-slate-400 hover:underline font-bold cursor-pointer"
+                  >
+                    Limpar
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {groups.map((grp) => (
+                  <div key={grp} className="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 space-y-2">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-blue-400 block pb-1 border-b border-slate-800">
+                      {grp}
+                    </span>
+                    {allPerms
+                      .filter((p) => p.group === grp)
+                      .map((p) => {
+                        const checked = permissions.includes(p.key);
+                        return (
+                          <label
+                            key={p.key}
+                            className="flex items-center gap-2.5 text-xs text-slate-200 cursor-pointer py-1"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => togglePermission(p.key)}
+                              className="w-4 h-4 rounded accent-blue-600"
+                            />
+                            <span>{p.label}</span>
+                          </label>
+                        );
+                      })}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Status & Salvar */}
+            <div className="flex items-center justify-between pt-3 border-t border-slate-800">
+              <label className="flex items-center gap-2 text-xs font-bold text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={active}
+                  onChange={(e) => setActive(e.target.checked)}
+                  className="w-4 h-4 rounded accent-emerald-500"
+                />
+                <span>Usuário Ativo</span>
+              </label>
+
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowModal(false)}
-                  className="px-4 py-2 text-xs rounded-xl border border-slate-200 text-slate-700"
+                  onClick={() => setModalOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-xs rounded-xl bg-blue-600 text-white font-bold hover:bg-blue-700"
+                  disabled={saving}
+                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                 >
-                  Salvar Usuário
+                  <Check className="w-4 h-4" />
+                  <span>{saving ? 'Salvando...' : 'Salvar Usuário'}</span>
                 </button>
               </div>
-            </form>
-          </div>
+            </div>
+          </form>
         </div>
       )}
     </div>

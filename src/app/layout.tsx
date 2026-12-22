@@ -9,11 +9,11 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: {
-    default: "NegociaPro | Venda com histórico. Negocie com inteligência.",
-    template: "%s | NegociaPro",
+    default: "HostPro | Gestão & Relatórios",
+    template: "%s | HostPro",
   },
   description:
-    "Sistema comercial multi-tenant para empresas controlarem clientes, produtos, vendas e histórico automático de negociação em tempo real.",
+    "Sistema comercial e auxiliar gerencial conectado diretamente ao banco Firebird HOST.FDB: dashboard, caixa, encartes, conferência, entregas, etiquetas e relatórios.",
   keywords: [
     "negociação",
     "histórico de preços",
@@ -38,6 +38,7 @@ export const metadata: Metadata = {
 };
 
 import { MasterAuthProvider } from '@/context/MasterAuthContext';
+import { ThemeProvider } from '@/context/ThemeContext';
 
 export default function RootLayout({
   children,
@@ -74,9 +75,11 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-full flex flex-col font-sans bg-slate-950 text-slate-100">
-        <MasterAuthProvider>
-          {children}
-        </MasterAuthProvider>
+        <ThemeProvider>
+          <MasterAuthProvider>
+            {children}
+          </MasterAuthProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

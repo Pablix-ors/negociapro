@@ -2,7 +2,6 @@
 
 import React from 'react';
 import { AuthProvider } from '@/context/AuthContext';
-import { DataProvider } from '@/context/DataContext';
 import Sidebar from '@/components/layout/Sidebar';
 import Topbar from '@/components/layout/Topbar';
 import MobileNavigation from '@/components/layout/MobileNavigation';
@@ -98,7 +97,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex h-screen bg-slate-50 text-slate-900 overflow-hidden font-sans flex-col">
+    <div className="hostpro-shell flex h-screen bg-slate-950 text-slate-100 overflow-hidden font-sans flex-col">
       {/* Banner de Modo Master Permanente se estiver acessando o estabelecimento */}
       <MasterModeBanner />
 
@@ -130,11 +129,9 @@ export default function DashboardLayout({
 }) {
   return (
     <AuthProvider>
-      <DataProvider>
-        <SidebarProvider>
-          <DashboardContent>{children}</DashboardContent>
-        </SidebarProvider>
-      </DataProvider>
+      <SidebarProvider>
+        <DashboardContent>{children}</DashboardContent>
+      </SidebarProvider>
     </AuthProvider>
   );
 }

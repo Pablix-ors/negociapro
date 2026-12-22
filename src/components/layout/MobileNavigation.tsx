@@ -57,15 +57,15 @@ export default function MobileNavigation() {
 
             <div className="grid grid-cols-2 gap-3 py-4">
               <Link
-                href="/profissionais"
+                href="/encartes"
                 onClick={() => setMoreOpen(false)}
-                className="flex flex-col items-center justify-center p-3.5 rounded-2xl bg-slate-50 hover:bg-blue-50 border border-slate-200/80 transition-all text-center group"
+                className="flex flex-col items-center justify-center p-3.5 rounded-2xl bg-slate-50 hover:bg-pink-50 border border-slate-200/80 transition-all text-center group"
               >
-                <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center mb-1.5 group-hover:scale-105 transition-transform">
+                <div className="w-10 h-10 rounded-xl bg-pink-100 text-pink-700 flex items-center justify-center mb-1.5 group-hover:scale-105 transition-transform">
                   <Award className="w-5 h-5" />
                 </div>
-                <span className="text-xs font-bold text-slate-800">Profissionais</span>
-                <span className="text-[10px] text-slate-400">Equipe & Vendedores</span>
+                <span className="text-xs font-bold text-slate-800">Encartes</span>
+                <span className="text-[10px] text-slate-400">Ofertas & Promoções</span>
               </Link>
 
               <Link
@@ -77,7 +77,7 @@ export default function MobileNavigation() {
                   <DollarSign className="w-5 h-5" />
                 </div>
                 <span className="text-xs font-bold text-slate-800">Financeiro</span>
-                <span className="text-[10px] text-slate-400">Fluxo & Comissões</span>
+                <span className="text-[10px] text-slate-400">Receber & Pagar</span>
               </Link>
 
               <Link
@@ -89,31 +89,31 @@ export default function MobileNavigation() {
                   <BarChart3 className="w-5 h-5" />
                 </div>
                 <span className="text-xs font-bold text-slate-800">Relatórios</span>
-                <span className="text-[10px] text-slate-400">Exportar Excel & CSV</span>
+                <span className="text-[10px] text-slate-400">Excel & PDF</span>
               </Link>
 
               <Link
-                href="/configuracoes/empresa"
+                href="/host-config"
                 onClick={() => setMoreOpen(false)}
-                className="flex flex-col items-center justify-center p-3.5 rounded-2xl bg-slate-50 hover:bg-amber-50 border border-slate-200/80 transition-all text-center group"
+                className="flex flex-col items-center justify-center p-3.5 rounded-2xl bg-slate-50 hover:bg-blue-50 border border-slate-200/80 transition-all text-center group"
               >
-                <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center mb-1.5 group-hover:scale-105 transition-transform">
+                <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center mb-1.5 group-hover:scale-105 transition-transform">
                   <Building2 className="w-5 h-5" />
                 </div>
-                <span className="text-xs font-bold text-slate-800">Empresa</span>
-                <span className="text-[10px] text-slate-400">Dados & Logo</span>
+                <span className="text-xs font-bold text-slate-800">HOST.FDB</span>
+                <span className="text-[10px] text-slate-400">Conectar Banco</span>
               </Link>
 
               <Link
-                href="/configuracoes/usuarios"
+                href="/xmls"
                 onClick={() => setMoreOpen(false)}
                 className="flex flex-col items-center justify-center p-3.5 rounded-2xl bg-slate-50 hover:bg-indigo-50 border border-slate-200/80 transition-all text-center group"
               >
                 <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center mb-1.5 group-hover:scale-105 transition-transform">
                   <UserCheck className="w-5 h-5" />
                 </div>
-                <span className="text-xs font-bold text-slate-800">Usuários</span>
-                <span className="text-[10px] text-slate-400">Acessos & Senhas</span>
+                <span className="text-xs font-bold text-slate-800">XMLs Mês</span>
+                <span className="text-[10px] text-slate-400">Contabilidade</span>
               </Link>
 
               <Link

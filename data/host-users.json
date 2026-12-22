@@ -1,0 +1,28 @@
+[
+  {
+    "id": "admin-1",
+    "name": "Administrador Host",
+    "username": "admin",
+    "password": "123",
+    "profile": "ADMIN",
+    "permissions": [
+      "dashboard",
+      "vendas",
+      "clientes",
+      "produtos",
+      "encartes",
+      "conferencia",
+      "caixa",
+      "entregas",
+      "etiquetas",
+      "financeiro",
+      "xmls",
+      "relatorios",
+      "host-config",
+      "preferencias",
+      "usuarios"
+    ],
+    "active": true,
+    "createdAt": "2026-12-22T14:50:09.824Z"
+  }
+]

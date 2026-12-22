@@ -1,0 +1,377 @@
+'use client';
+
+import React, { useEffect, useState, useRef } from 'react';
+import {
+  Database,
+  Upload,
+  CheckCircle2,
+  AlertCircle,
+  RefreshCw,
+  Building2,
+  Package,
+  Users,
+  ShoppingCart,
+  Tag,
+  FileText,
+  Server,
+  Save,
+} from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+
+interface HostSummary {
+  connected: boolean;
+  error?: string;
+  config: {
+    host: string;
+    port: number;
+    database: string;
+    user: string;
+    updatedAt?: string;
+    hasPassword: boolean;
+  };
+  emitente?: {
+    id: number;
+    fantasia: string;
+    razSocial: string;
+    cnpj: string;
+    municipio: string;
+    uf: string;
+    telefone: string;
+    email: string;
+    ender: string;
+    numero: string;
+    bairro: string;
+    cep: string;
+  };
+  counts?: {
+    produtos: number;
+    clientes: number;
+    dav: number;
+    nfce: number;
+    nfe: number;
+    os: number;
+    encartes: number;
+  };
+}
+
+export default function HostConfigPage() {
+  const { refreshHost } = useAuth();
+  const [summary, setSummary] = useState<HostSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const [host, setHost] = useState('127.0.0.1');
+  const [port, setPort] = useState(3050);
+  const [database, setDatabase] = useState('c:\\TSD\\Host\\HOST.FDB');
+  const [user, setUser] = useState('SYSDBA');
+  const [password, setPassword] = useState('');
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const loadConfig = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/host/config', { cache: 'no-store' });
+      const data: HostSummary = await res.json();
+      setSummary(data);
+      if (data.config) {
+        setHost(data.config.host || '127.0.0.1');
+        setPort(data.config.port || 3050);
+        setDatabase(data.config.database || 'c:\\TSD\\Host\\HOST.FDB');
+        setUser(data.config.user || 'SYSDBA');
+      }
+    } catch (err) {
+      setFeedback({ type: 'error', text: 'Falha ao consultar configuração do servidor local.' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadConfig();
+  }, []);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/host/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ host, port: Number(port), database, user, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback({ type: 'error', text: data.error || 'Falha ao conectar no HOST.FDB.' });
+        if (data.summary) setSummary(data.summary);
+      } else {
+        setSummary(data);
+        setPassword('');
+        setFeedback({ type: 'success', text: 'Conexão com HOST.FDB salva e validada com sucesso!' });
+        await refreshHost();
+      }
+    } catch {
+      setFeedback({ type: 'error', text: 'Erro de rede ao salvar configuração.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleFileUpload = async (file: File) => {
+    setUploading(true);
+    setFeedback(null);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/host/upload', {
+        method: 'POST',
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback({ type: 'error', text: data.error || 'Erro ao carregar arquivo .FDB.' });
+        if (data.summary) setSummary(data.summary);
+      } else {
+        setSummary(data);
+        if (data.config?.database) setDatabase(data.config.database);
+        setFeedback({ type: 'success', text: `Banco ${file.name} carregado e conectado com sucesso!` });
+        await refreshHost();
+      }
+    } catch {
+      setFeedback({ type: 'error', text: 'Erro ao enviar o arquivo .FDB.' });
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6 max-w-6xl mx-auto">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-black text-white tracking-tight flex items-center gap-2.5">
+            <Database className="w-6 h-6 text-blue-400" />
+            <span>Conexão Banco Firebird (HOST.FDB)</span>
+          </h1>
+          <p className="text-sm text-slate-400 mt-1">
+            Aponte o caminho do arquivo <code className="text-blue-300">HOST.FDB</code> na sua máquina ou envie o arquivo para puxar todos os dados em tempo real.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={loadConfig}
+          disabled={loading}
+          className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-2 border border-slate-700 cursor-pointer self-start"
+        >
+          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          <span>Atualizar Status</span>
+        </button>
+      </div>
+
+      {/* Status Banner */}
+      {summary && (
+        <div
+          className={`p-4 rounded-2xl border flex items-start gap-3 ${
+            summary.connected
+              ? 'bg-emerald-950/40 border-emerald-800/60 text-emerald-200'
+              : 'bg-rose-950/40 border-rose-800/60 text-rose-200'
+          }`}
+        >
+          {summary.connected ? (
+            <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+          ) : (
+            <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+          )}
+          <div className="text-xs space-y-1">
+            <p className="font-bold text-sm">
+              {summary.connected
+                ? `Conectado ao Firebird em ${summary.config.database}`
+                : 'Desconectado do banco Firebird'}
+            </p>
+            {summary.error && <p className="text-rose-300 font-mono">{summary.error}</p>}
+            {summary.emitente && (
+              <p className="text-emerald-300/90">
+                Empresa: <strong>{summary.emitente.fantasia || summary.emitente.razSocial}</strong> — CNPJ: {summary.emitente.cnpj} ({summary.emitente.municipio}/{summary.emitente.uf})
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {feedback && (
+        <div
+          className={`p-3.5 rounded-xl text-xs font-bold border ${
+            feedback.type === 'success'
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+              : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+          }`}
+        >
+          {feedback.text}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Upload direto de arquivo .FDB */}
+        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between space-y-4">
+          <div>
+            <h2 className="text-sm font-bold text-white flex items-center gap-2">
+              <Upload className="w-4 h-4 text-blue-400" />
+              <span>Enviar / Selecionar Arquivo HOST.FDB</span>
+            </h2>
+            <p className="text-xs text-slate-400 mt-1">
+              Selecione um arquivo <code className="text-slate-300">.FDB</code> do seu computador para carregar e conectar automaticamente.
+            </p>
+          </div>
+
+          <div
+            onClick={() => fileInputRef.current?.click()}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              const f = e.dataTransfer.files?.[0];
+              if (f) handleFileUpload(f);
+            }}
+            className="border-2 border-dashed border-slate-700 hover:border-blue-500 rounded-2xl p-6 text-center cursor-pointer transition-colors bg-slate-950/50"
+          >
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".fdb,.FDB"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleFileUpload(f);
+              }}
+            />
+            <Database className="w-10 h-10 text-blue-400 mx-auto mb-2" />
+            <p className="text-xs font-bold text-slate-200">
+              {uploading ? 'Carregando e conectando...' : 'Clique ou arraste o HOST.FDB aqui'}
+            </p>
+            <p className="text-[11px] text-slate-500 mt-1">Suporta bancos Firebird 2.5 (.FDB)</p>
+          </div>
+
+          <div className="text-[11px] text-slate-400 bg-slate-950/60 p-3 rounded-xl border border-slate-800/80">
+            <strong>Dica:</strong> Se você já usa o Host no mesmo computador, apontar o caminho direto (ex: <code className="text-blue-300">c:\TSD\Host\HOST.FDB</code>) lê os dados ao vivo sem precisar reenviar o arquivo!
+          </div>
+        </div>
+
+        {/* Formulário de Caminho Direto */}
+        <form
+          onSubmit={handleSave}
+          className="lg:col-span-2 bg-slate-900/80 border border-slate-800 rounded-2xl p-5 space-y-4"
+        >
+          <h2 className="text-sm font-bold text-white flex items-center gap-2">
+            <Server className="w-4 h-4 text-blue-400" />
+            <span>Conexão Direta Firebird (Ao Vivo)</span>
+          </h2>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="sm:col-span-2">
+              <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+                Servidor / IP Firebird
+              </label>
+              <input
+                type="text"
+                value={host}
+                onChange={(e) => setHost(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-blue-500"
+                placeholder="127.0.0.1"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Porta</label>
+              <input
+                type="number"
+                value={port}
+                onChange={(e) => setPort(Number(e.target.value))}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-blue-500"
+                placeholder="3050"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+              Caminho do Banco (.FDB) no Servidor
+            </label>
+            <input
+              type="text"
+              value={database}
+              onChange={(e) => setDatabase(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white font-mono focus:outline-none focus:border-blue-500"
+              placeholder="c:\TSD\Host\HOST.FDB"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">Usuário Firebird</label>
+              <input
+                type="text"
+                value={user}
+                onChange={(e) => setUser(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-blue-500"
+                placeholder="SYSDBA"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+                Senha {summary?.config?.hasPassword ? '(deixe em branco para manter)' : ''}
+              </label>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-blue-500"
+                placeholder="••••••••"
+              />
+            </div>
+          </div>
+
+          <div className="pt-2 flex items-center justify-end gap-3">
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-2 shadow-lg shadow-blue-600/20 cursor-pointer disabled:opacity-60"
+            >
+              <Save className="w-4 h-4" />
+              <span>{saving ? 'Testando e Salvando...' : 'Conectar e Salvar'}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+
+      {/* Resumo dos dados encontrados no HOST.FDB */}
+      {summary?.connected && summary.counts && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+          {[
+            { label: 'Produtos', value: summary.counts.produtos, icon: Package, color: 'text-blue-400' },
+            { label: 'Clientes', value: summary.counts.clientes, icon: Users, color: 'text-emerald-400' },
+            { label: 'DAVs', value: summary.counts.dav, icon: ShoppingCart, color: 'text-amber-400' },
+            { label: 'NFC-e', value: summary.counts.nfce, icon: FileText, color: 'text-cyan-400' },
+            { label: 'NF-e', value: summary.counts.nfe, icon: FileText, color: 'text-indigo-400' },
+            { label: 'Ordens Serv.', value: summary.counts.os, icon: Building2, color: 'text-purple-400' },
+            { label: 'Encartes', value: summary.counts.encartes, icon: Tag, color: 'text-pink-400' },
+          ].map((stat) => {
+            const Icon = stat.icon;
+            return (
+              <div key={stat.label} className="bg-slate-900/80 border border-slate-800 rounded-2xl p-4">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[11px] font-bold text-slate-400">{stat.label}</span>
+                  <Icon className={`w-4 h-4 ${stat.color}`} />
+                </div>
+                <p className="text-xl font-black text-white">{stat.value.toLocaleString('pt-BR')}</p>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
