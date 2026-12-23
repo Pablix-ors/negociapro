@@ -1,62 +1,178 @@
 using System;
 using System.Diagnostics;
+using System.Drawing;
 using System.IO;
 using System.Net;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows.Forms;
 
-class HostProLauncher {
+class HostProTrayApp : Form {
+    private NotifyIcon trayIcon;
+    private ToolStripMenuItem statusItem;
+    private ToolStripMenuItem copyUrlItem;
+    private Process agentProc;
+    private Process tunnelProc;
+    private string currentTunnelUrl = "";
+    private readonly string baseDir;
+
+    [STAThread]
     static void Main() {
-        Console.Title = "HostPro Agente Local + Tunel HTTPS (Firebird)";
-        string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+        bool createdNew;
+        using (var mutex = new Mutex(true, "HostProAgenteLocalSingleton", out createdNew)) {
+            if (!createdNew) {
+                MessageBox.Show("O HostPro Agente já está rodando em segundo plano (ícone perto do relógio).", "HostPro Agente", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new HostProTrayApp());
+        }
+    }
+
+    public HostProTrayApp() {
+        baseDir = AppDomain.CurrentDomain.BaseDirectory;
         Directory.SetCurrentDirectory(baseDir);
 
-        Console.WriteLine("========================================================");
-        Console.WriteLine("  HostPro Agente Local - Ponte Firebird (Porta 3055)");
-        Console.WriteLine("========================================================");
+        this.ShowInTaskbar = false;
+        this.WindowState = FormWindowState.Minimized;
+        this.Visible = false;
 
-        ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2
+        statusItem = new ToolStripMenuItem("Iniciando HostPro Agente...");
+        statusItem.Enabled = false;
 
-        string agentDir = Path.Combine(baseDir, "agent-local");
-        if (!Directory.Exists(agentDir)) Directory.CreateDirectory(agentDir);
-
-        string agentScript = Path.Combine(agentDir, "hostpro-agent.mjs");
-        if (!File.Exists(agentScript)) {
-            Console.WriteLine("Baixando hostpro-agent.mjs...");
-            using (var wc = new WebClient()) {
-                wc.DownloadFile("https://negociapro.app-br.workers.dev/hostpro-agent.mjs", agentScript);
+        copyUrlItem = new ToolStripMenuItem("Copiar URL do Túnel HTTPS");
+        copyUrlItem.Enabled = false;
+        copyUrlItem.Click += (s, e) => {
+            if (!string.IsNullOrEmpty(currentTunnelUrl)) {
+                Clipboard.SetText(currentTunnelUrl);
+                trayIcon.ShowBalloonTip(3000, "URL Copiada", currentTunnelUrl + "\nCole em Banco HOST.FDB > Ponte Agente Local.", ToolTipIcon.Info);
             }
-        }
+        };
 
-        string fbDir = Path.Combine(baseDir, "node_modules", "node-firebird");
-        if (!Directory.Exists(fbDir)) {
-            Console.WriteLine("Instalando driver Firebird e JSZip...");
-            var npm = Process.Start(new ProcessStartInfo("cmd.exe", "/c npm install --no-save --silent node-firebird jszip") {
-                UseShellExecute = false
-            });
-            npm.WaitForExit();
-        }
+        var openSiteItem = new ToolStripMenuItem("Abrir HostPro no Navegador");
+        openSiteItem.Click += (s, e) => Process.Start("https://negociapro.app-br.workers.dev/host-config");
 
-        string cfExe = Path.Combine(agentDir, "cloudflared.exe");
-        if (!File.Exists(cfExe)) {
-            Console.WriteLine("Baixando Cloudflare Tunnel (cloudflared.exe)...");
-            using (var wc = new WebClient()) {
-                wc.DownloadFile("https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe", cfExe);
+        var exitItem = new ToolStripMenuItem("Encerrar Agente");
+        exitItem.Click += (s, e) => {
+            StopProcesses();
+            trayIcon.Visible = false;
+            Application.Exit();
+        };
+
+        var menu = new ContextMenuStrip();
+        menu.Items.Add(statusItem);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(copyUrlItem);
+        menu.Items.Add(openSiteItem);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(exitItem);
+
+        trayIcon = new NotifyIcon {
+            Icon = SystemIcons.Application,
+            Text = "HostPro Agente (Segundo Plano)",
+            ContextMenuStrip = menu,
+            Visible = true
+        };
+
+        trayIcon.DoubleClick += (s, e) => {
+            if (!string.IsNullOrEmpty(currentTunnelUrl)) {
+                Clipboard.SetText(currentTunnelUrl);
+                trayIcon.ShowBalloonTip(3000, "HostPro Agente Ativo", "URL copiada: " + currentTunnelUrl, ToolTipIcon.Info);
             }
+        };
+
+        new Thread(StartBackgroundServices) { IsBackground = true }.Start();
+    }
+
+    protected override void SetVisibleCore(bool value) {
+        base.SetVisibleCore(false);
+    }
+
+    private void StartBackgroundServices() {
+        try {
+            ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;
+            string agentDir = Path.Combine(baseDir, "agent-local");
+            if (!Directory.Exists(agentDir)) Directory.CreateDirectory(agentDir);
+
+            string agentScript = Path.Combine(agentDir, "hostpro-agent.mjs");
+            if (!File.Exists(agentScript)) {
+                UpdateStatus("Baixando agente...");
+                using (var wc = new WebClient()) {
+                    wc.DownloadFile("https://negociapro.app-br.workers.dev/hostpro-agent.mjs", agentScript);
+                }
+            }
+
+            string fbDir = Path.Combine(baseDir, "node_modules", "node-firebird");
+            if (!Directory.Exists(fbDir)) {
+                UpdateStatus("Instalando driver Firebird...");
+                var npm = Process.Start(new ProcessStartInfo("cmd.exe", "/c npm install --no-save --silent node-firebird jszip") {
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    WorkingDirectory = baseDir
+                });
+                npm.WaitForExit();
+            }
+
+            string cfExe = Path.Combine(agentDir, "cloudflared.exe");
+            if (!File.Exists(cfExe)) {
+                UpdateStatus("Baixando túnel HTTPS...");
+                using (var wc = new WebClient()) {
+                    wc.DownloadFile("https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe", cfExe);
+                }
+            }
+
+            var agentPsi = new ProcessStartInfo("node", "\"" + agentScript + "\"") {
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                WorkingDirectory = baseDir
+            };
+            agentPsi.EnvironmentVariables["HOSTPRO_NO_TUNNEL"] = "1";
+            agentProc = Process.Start(agentPsi);
+
+            Thread.Sleep(1500);
+            UpdateStatus("Agente 3055 ativo • Abrindo túnel...");
+
+            var tunPsi = new ProcessStartInfo(cfExe, "tunnel --url http://127.0.0.1:3055") {
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                RedirectStandardError = true,
+                RedirectStandardOutput = true,
+                WorkingDirectory = baseDir
+            };
+            tunnelProc = new Process { StartInfo = tunPsi };
+            DataReceivedEventHandler onLine = (sender, args) => {
+                if (string.IsNullOrEmpty(args.Data)) return;
+                var m = Regex.Match(args.Data, @"https://[a-z0-9\-]+\.trycloudflare\.com", RegexOptions.IgnoreCase);
+                if (m.Success && string.IsNullOrEmpty(currentTunnelUrl)) {
+                    currentTunnelUrl = m.Value;
+                    this.BeginInvoke((Action)(() => {
+                        statusItem.Text = "Conectado: " + currentTunnelUrl;
+                        copyUrlItem.Enabled = true;
+                        Clipboard.SetText(currentTunnelUrl);
+                        trayIcon.ShowBalloonTip(5000, "HostPro Agente Pronto!", "Rodando em segundo plano.\nURL copiada automaticamente:\n" + currentTunnelUrl, ToolTipIcon.Info);
+                    }));
+                }
+            };
+            tunnelProc.OutputDataReceived += onLine;
+            tunnelProc.ErrorDataReceived += onLine;
+            tunnelProc.Start();
+            tunnelProc.BeginOutputReadLine();
+            tunnelProc.BeginErrorReadLine();
+        } catch (Exception ex) {
+            UpdateStatus("Erro: " + ex.Message);
+            trayIcon.ShowBalloonTip(5000, "Erro no HostPro Agente", ex.Message, ToolTipIcon.Error);
         }
+    }
 
-        Console.WriteLine("\n1) Iniciando servidor local do Firebird (porta 3055)...");
-        Process.Start(new ProcessStartInfo("cmd.exe", "/k node \"" + agentScript + "\"") {
-            UseShellExecute = true,
-            WorkingDirectory = baseDir
-        });
+    private void UpdateStatus(string text) {
+        if (this.IsHandleCreated) {
+            this.BeginInvoke((Action)(() => { statusItem.Text = text; }));
+        }
+    }
 
-        System.Threading.Thread.Sleep(2000);
-        Console.WriteLine("2) Abrindo Tunel HTTPS (copie a URL https://...trycloudflare.com e cole no site!)");
-        Console.WriteLine("========================================================");
-
-        var tun = Process.Start(new ProcessStartInfo(cfExe, "tunnel --url http://127.0.0.1:3055") {
-            UseShellExecute = false,
-            WorkingDirectory = baseDir
-        });
-        tun.WaitForExit();
+    private void StopProcesses() {
+        try { if (tunnelProc != null && !tunnelProc.HasExited) tunnelProc.Kill(); } catch { }
+        try { if (agentProc != null && !agentProc.HasExited) agentProc.Kill(); } catch { }
     }
 }
