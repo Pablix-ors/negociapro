@@ -83,12 +83,12 @@ function LoginContent() {
             <TrendingUp className="w-6 h-6 text-white stroke-[2.5]" />
           </div>
           <div className="mt-3 flex items-center justify-center space-x-1">
-            <span className="text-2xl font-black text-white">Negocia</span>
+            <span className="text-2xl font-black text-white">Host</span>
             <span className="text-2xl font-black text-blue-400">Pro</span>
           </div>
         </Link>
         <p className="mt-1 text-xs text-slate-400 font-medium">
-          “Venda com histórico. Negocie com inteligência.”
+          HostPro | Gestão & Relatórios
         </p>
       </div>
 
@@ -129,16 +129,16 @@ function LoginContent() {
 
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1">E-mail Corporativo</label>
+              <label className="block text-xs font-bold text-slate-300 mb-1">Usuário / Login</label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
-                  type="email"
+                  type="text"
                   required
                   disabled={loading}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="vendedor@empresa.com.br"
+                  placeholder="admin"
                   className="w-full bg-slate-800/80 border border-slate-700 rounded-xl pl-10 pr-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 focus:outline-hidden focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
                 />
               </div>
@@ -147,9 +147,6 @@ function LoginContent() {
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-xs font-bold text-slate-300">Senha</label>
-                <Link href="/recuperar-senha" className="text-[11px] text-blue-400 hover:underline">
-                  Esqueceu a senha?
-                </Link>
               </div>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -159,6 +156,7 @@ function LoginContent() {
                   disabled={loading}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••"
                   className="w-full bg-slate-800/80 border border-slate-700 rounded-xl pl-10 pr-10 py-2.5 text-xs text-white placeholder:text-slate-500 focus:outline-hidden focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
                 />
                 <button
@@ -178,24 +176,21 @@ function LoginContent() {
               disabled={loading}
               className="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-lg shadow-blue-600/30 active:scale-98 flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
             >
-              <span>{loading ? 'Entrando...' : 'Entrar no NegociaPro'}</span>
+              <span>{loading ? 'Entrando...' : 'Entrar no HostPro'}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
 
-          <div className="mt-6 pt-6 border-t border-slate-800 text-center">
-            <p className="text-xs text-slate-400">
-              Ainda não tem conta corporativa?{' '}
-              <Link href="/cadastro" className="text-blue-400 font-bold hover:underline">
-                Cadastrar Empresa
-              </Link>
+          <div className="mt-6 pt-5 border-t border-slate-800 text-center">
+            <p className="text-[11px] text-slate-400">
+              Acesso padrão inicial: usuário <code className="text-blue-300 font-bold">admin</code> • senha <code className="text-blue-300 font-bold">123</code>
             </p>
           </div>
         </div>
 
         <div className="mt-6 text-center flex items-center justify-center space-x-2 text-[11px] text-slate-500">
           <ShieldCheck className="w-4 h-4 text-emerald-500" />
-          <span>Multi-tenant com isolamento seguro RLS</span>
+          <span>Acesso protegido por usuário e permissões</span>
         </div>
       </div>
     </div>

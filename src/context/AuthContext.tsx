@@ -49,7 +49,7 @@ const ALL_DEFAULT_PERMS = [
 ];
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<Profile | null>(DEFAULT_LOCAL_USER);
+  const [user, setUser] = useState<Profile | null>(null);
   const [company, setCompany] = useState<Company | null>(DEFAULT_LOCAL_COMPANY);
   const [permissions, setPermissions] = useState<string[]>(ALL_DEFAULT_PERMS);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -104,11 +104,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         try {
           setUser(JSON.parse(savedUser));
         } catch {
-          setUser(DEFAULT_LOCAL_USER);
+          localStorage.removeItem('negociapro_user');
+          setUser(null);
         }
       } else {
-        localStorage.setItem('negociapro_user', JSON.stringify(DEFAULT_LOCAL_USER));
-        setUser(DEFAULT_LOCAL_USER);
+        setUser(null);
       }
     }
     refreshHost();
@@ -135,34 +135,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const login = async (email: string, pass: string) => {
+    const cleanUser = email.trim();
     try {
       const res = await hostFetch('/api/host/users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'login', username: email, password: pass }),
+        body: JSON.stringify({ action: 'login', username: cleanUser, password: pass }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.user) {
-          switchLocalUser(data.user);
-          await refreshHost();
-          return { success: true };
-        }
+      const data = await res.json();
+      if (!res.ok) {
+        return { success: false, message: data.error || 'Usuário ou senha inválidos.' };
       }
-    } catch {}
-    const logged: Profile = {
-      ...DEFAULT_LOCAL_USER,
-      name: email ? email.split('@')[0] : 'Administrador Host',
-      email: email || 'admin@host.local',
-    };
-    setUser(logged);
-    setPermissions(ALL_DEFAULT_PERMS);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('negociapro_user', JSON.stringify(logged));
-      localStorage.setItem('hostpro_permissions', JSON.stringify(ALL_DEFAULT_PERMS));
+      if (data.user) {
+        switchLocalUser(data.user);
+        await refreshHost();
+        return { success: true };
+      }
+      return { success: false, message: 'Usuário ou senha inválidos.' };
+    } catch {
+      // Fallback caso o Agente Local ainda não esteja conectado na primeira vez
+      if (cleanUser.toLowerCase() === 'admin' && pass === '123') {
+        switchLocalUser({
+          id: 'admin-1',
+          name: 'Administrador Host',
+          username: 'admin',
+          profile: 'ADMIN',
+          permissions: ALL_DEFAULT_PERMS,
+        });
+        await refreshHost();
+        return { success: true };
+      }
+      return {
+        success: false,
+        message: 'Não foi possível validar no servidor/agente. Use admin / 123 ou verifique a conexão.',
+      };
     }
-    await refreshHost();
-    return { success: true };
   };
 
   const signUp = async () => ({ success: true });
@@ -173,8 +180,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = async () => {
     if (typeof window !== 'undefined') {
       localStorage.removeItem('negociapro_user');
+      localStorage.removeItem('hostpro_permissions');
     }
-    setUser(DEFAULT_LOCAL_USER);
+    setUser(null);
   };
 
   const updateCompany = async (updated: Partial<Company>) => {
