@@ -159,16 +159,40 @@ class HostProTrayApp : Form {
                 if (string.IsNullOrEmpty(args.Data)) return;
                 var m = Regex.Match(args.Data, @"https://[a-z0-9\-]+\.trycloudflare\.com", RegexOptions.IgnoreCase);
                 if (m.Success && string.IsNullOrEmpty(currentTunnelUrl)) {
-                    currentTunnelUrl = m.Value;
-                    this.BeginInvoke((Action)(() => {
-                        statusItem.Text = "Conectado: " + currentTunnelUrl;
-                        copyUrlItem.Enabled = true;
-                        try { Clipboard.SetText(currentTunnelUrl); } catch { }
-                        trayIcon.ShowBalloonTip(5000, "HostPro Agente Pronto!", "Conectando automaticamente no navegador...", ToolTipIcon.Info);
-                        try {
-                            Process.Start("https://negociapro.app-br.workers.dev/host-config?agent=" + Uri.EscapeDataString(currentTunnelUrl));
-                        } catch { }
-                    }));
+                    string candidateUrl = m.Value;
+                    currentTunnelUrl = candidateUrl;
+                    new Thread(() => {
+                        bool ready = false;
+                        for (int attempt = 0; attempt < 20; attempt++) {
+                            try {
+                                using (var wc = new WebClient()) {
+                                    string resp = wc.DownloadString(candidateUrl + "/health");
+                                    if (resp.Contains("hostpro-local")) {
+                                        ready = true;
+                                        break;
+                                    }
+                                }
+                            } catch { }
+                            Thread.Sleep(1000);
+                        }
+                        if (this.IsHandleCreated) {
+                            this.BeginInvoke((Action)(() => {
+                                if (ready) {
+                                    statusItem.Text = "Conectado: " + candidateUrl;
+                                    copyUrlItem.Enabled = true;
+                                    try { Clipboard.SetText(candidateUrl); } catch { }
+                                    trayIcon.ShowBalloonTip(5000, "HostPro Agente Pronto!", "Túnel HTTPS validado!\nConectando no navegador...", ToolTipIcon.Info);
+                                    try {
+                                        Process.Start("https://negociapro.app-br.workers.dev/host-config?agent=" + Uri.EscapeDataString(candidateUrl));
+                                    } catch { }
+                                } else {
+                                    statusItem.Text = "Agente local ativo (http://127.0.0.1:3055)";
+                                    copyUrlItem.Enabled = true;
+                                    trayIcon.ShowBalloonTip(5000, "Túnel demorou a responder", "Usando ponte local http://127.0.0.1:3055.", ToolTipIcon.Warning);
+                                }
+                            }));
+                        }
+                    }) { IsBackground = true }.Start();
                 }
             };
             tunnelProc.OutputDataReceived += onLine;
