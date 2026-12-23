@@ -91,8 +91,12 @@ export default function HostConfigPage() {
         setDatabase(data.config.database || 'c:\\TSD\\Host\\HOST.FDB');
         setUser(data.config.user || 'SYSDBA');
       }
-    } catch (err) {
-      setFeedback({ type: 'error', text: 'Falha ao consultar configuração do servidor local.' });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setFeedback({
+        type: 'error',
+        text: `Não foi possível falar com a Ponte (${getAgentUrl() || 'mesma origem'}): ${msg}. Verifique se o Agente Local está rodando e se o navegador permitiu acesso à rede local.`,
+      });
     } finally {
       setLoading(false);
     }
@@ -149,8 +153,9 @@ export default function HostConfigPage() {
         setFeedback({ type: 'success', text: `Banco ${file.name} carregado e conectado com sucesso!` });
         await refreshHost();
       }
-    } catch {
-      setFeedback({ type: 'error', text: 'Erro ao enviar o arquivo .FDB.' });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setFeedback({ type: 'error', text: `Erro ao enviar o arquivo .FDB: ${msg}` });
     } finally {
       setUploading(false);
     }
