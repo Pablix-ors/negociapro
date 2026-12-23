@@ -17,6 +17,7 @@ import {
   FileText,
   Server,
   Save,
+  Download,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 
@@ -238,10 +239,19 @@ export default function HostConfigPage() {
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
               {isRemote
-                ? 'Você está acessando pelo domínio em produção. Execute "Iniciar-Agente-HostPro.bat" no PC onde está o HOST.FDB.'
-                : 'Em localhost o sistema conecta direto. Em produção, aponte para http://127.0.0.1:3055 ou URL do túnel.'}
+                ? 'Você está acessando pelo domínio em produção. Baixe e execute "Iniciar-Agente-HostPro.bat" no PC onde está o HOST.FDB.'
+                : 'Em localhost o sistema conecta direto. Em produção, baixe e execute o Agente Local e cole a URL HTTPS gerada.'}
             </p>
           </div>
+
+          <a
+            href="/Iniciar-Agente-HostPro.bat"
+            download="Iniciar-Agente-HostPro.bat"
+            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-2 shrink-0 self-start sm:self-center shadow-lg shadow-emerald-600/20"
+          >
+            <Download className="w-4 h-4" />
+            <span>Baixar Agente (.BAT)</span>
+          </a>
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3">
