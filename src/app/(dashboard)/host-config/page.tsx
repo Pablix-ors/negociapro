@@ -72,6 +72,8 @@ export default function HostConfigPage() {
   const [password, setPassword] = useState('');
   const [agentUrlInput, setAgentUrlInput] = useState('');
   const [isRemote, setIsRemote] = useState(false);
+  const [showPermissionModal, setShowPermissionModal] = useState(false);
+  const [copiedSettingsUrl, setCopiedSettingsUrl] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -105,6 +107,9 @@ export default function HostConfigPage() {
         type: 'error',
         text: `Não foi possível falar com a Ponte (${getAgentUrl() || 'mesma origem'}): ${msg}. Verifique se o Agente Local está rodando e se o navegador permitiu acesso à rede local.`,
       });
+      if (isRemoteProductionHost()) {
+        setShowPermissionModal(true);
+      }
     } finally {
       setLoading(false);
     }
@@ -269,6 +274,14 @@ export default function HostConfigPage() {
             placeholder="http://127.0.0.1:3055"
             className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white font-mono focus:outline-none focus:border-blue-500"
           />
+          <button
+            type="button"
+            onClick={() => setShowPermissionModal(true)}
+            className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold flex items-center justify-center gap-2 border border-amber-500/30 cursor-pointer"
+          >
+            <AlertCircle className="w-4 h-4" />
+            <span>Liberar no Navegador</span>
+          </button>
           <button
             type="button"
             onClick={async () => {
@@ -441,6 +454,84 @@ export default function HostConfigPage() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Popup estilo Cookie/Permissão para liberar Acesso Local no Navegador */}
+      {showPermissionModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-blue-500/40 rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-blue-500/15 text-blue-400 flex items-center justify-center shrink-0">
+                  <Database className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-white">
+                    Permitir Conexão com o Banco Local
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    Seu navegador bloqueou a comunicação com o <code className="text-blue-300">HostPro-Agente.exe</code> (127.0.0.1:3055).
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-2.5 text-xs text-slate-300">
+              <p className="font-bold text-white">Como liberar em 3 cliques (só precisa 1 vez):</p>
+              <ol className="list-decimal list-inside space-y-1.5 text-slate-300">
+                <li>
+                  Clique no ícone de <strong>Configurações do site</strong> ao lado esquerdo do endereço <code className="text-blue-300">{typeof window !== 'undefined' ? window.location.hostname : 'negociapro.app-br.workers.dev'}</code>.
+                </li>
+                <li>
+                  Abra <strong>Configurações do site</strong> e mude <strong>Conteúdo não seguro</strong> (e <strong>Acesso à rede local</strong>, se houver) para <strong className="text-emerald-400">Permitir</strong>.
+                </li>
+                <li>
+                  Clique no botão abaixo para testar e conectar imediatamente.
+                </li>
+              </ol>
+
+              <div className="pt-2 border-t border-slate-800 flex items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-400">Ou abra direto no Chrome:</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const origin = typeof window !== 'undefined' ? encodeURIComponent(window.location.origin) : '';
+                    const url = `chrome://settings/content/siteDetails?site=${origin}`;
+                    navigator.clipboard?.writeText(url);
+                    setCopiedSettingsUrl(true);
+                    setTimeout(() => setCopiedSettingsUrl(false), 3000);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-blue-300 text-[11px] font-bold cursor-pointer"
+                >
+                  {copiedSettingsUrl ? 'Link Copiado! Cole na barra do Chrome' : 'Copiar link de Configurações'}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowPermissionModal(false)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer"
+              >
+                Fechar
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  setAgentUrl(agentUrlInput || DEFAULT_LOCAL_AGENT_URL);
+                  await loadConfig();
+                  await refreshHost();
+                  setShowPermissionModal(false);
+                }}
+                className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-2 cursor-pointer shadow-lg shadow-blue-600/25"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Já Permiti — Reconectar Agora</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
