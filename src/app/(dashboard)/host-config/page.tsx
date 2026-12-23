@@ -252,12 +252,12 @@ export default function HostConfigPage() {
           </div>
 
           <a
-            href="/HostPro-Agente.zip"
-            download="HostPro-Agente.zip"
+            href="/HostPro-Agente.exe"
+            download="HostPro-Agente.exe"
             className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-2 shrink-0 self-start sm:self-center shadow-lg shadow-emerald-600/20"
           >
             <Download className="w-4 h-4" />
-            <span>Baixar Agente (.ZIP / .EXE)</span>
+            <span>Baixar Agente (.EXE)</span>
           </a>
         </div>
 

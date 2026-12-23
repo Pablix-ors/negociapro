@@ -39,7 +39,11 @@ class HostProTrayApp : Form {
     }
 
     public HostProTrayApp() {
-        baseDir = AppDomain.CurrentDomain.BaseDirectory;
+        baseDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "HostProAgente"
+        );
+        if (!Directory.Exists(baseDir)) Directory.CreateDirectory(baseDir);
         Directory.SetCurrentDirectory(baseDir);
 
         this.ShowInTaskbar = false;
@@ -121,6 +125,7 @@ class HostProTrayApp : Form {
             if (!File.Exists(agentScript)) {
                 UpdateStatus("Baixando agente...");
                 using (var wc = new WebClient()) {
+                    wc.Headers.Add("User-Agent", "HostProAgente/1.0");
                     wc.DownloadFile("https://negociapro.app-br.workers.dev/hostpro-agent.mjs", agentScript);
                 }
             }
@@ -140,6 +145,7 @@ class HostProTrayApp : Form {
             if (!File.Exists(cfExe)) {
                 UpdateStatus("Baixando túnel HTTPS...");
                 using (var wc = new WebClient()) {
+                    wc.Headers.Add("User-Agent", "HostProAgente/1.0");
                     wc.DownloadFile("https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe", cfExe);
                 }
             }
