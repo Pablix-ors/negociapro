@@ -76,7 +76,14 @@ export default function HostConfigPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    setAgentUrlInput(getAgentUrl() || (isRemoteProductionHost() ? DEFAULT_LOCAL_AGENT_URL : ''));
+    const params = new URLSearchParams(window.location.search);
+    const agentFromQuery = params.get('agent');
+    if (agentFromQuery && agentFromQuery.startsWith('http')) {
+      setAgentUrl(agentFromQuery);
+      setAgentUrlInput(agentFromQuery);
+    } else {
+      setAgentUrlInput(getAgentUrl() || (isRemoteProductionHost() ? DEFAULT_LOCAL_AGENT_URL : ''));
+    }
     setIsRemote(isRemoteProductionHost());
   }, []);
 

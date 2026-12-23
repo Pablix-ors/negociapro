@@ -68,16 +68,27 @@ class HostProTrayApp : Form {
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(exitItem);
 
+        Icon appIcon = SystemIcons.Application;
+        try {
+            appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
+        } catch { }
+
         trayIcon = new NotifyIcon {
-            Icon = SystemIcons.Application,
+            Icon = appIcon,
             Text = "HostPro Agente (Segundo Plano)",
             ContextMenuStrip = menu,
             Visible = true
         };
 
+        try {
+            var _ensureHandle = this.Handle;
+        } catch (Exception ex) {
+            File.AppendAllText(Path.Combine(baseDir, "agent-error.log"), ex.ToString() + "\n");
+        }
+
         trayIcon.DoubleClick += (s, e) => {
             if (!string.IsNullOrEmpty(currentTunnelUrl)) {
-                Clipboard.SetText(currentTunnelUrl);
+                try { Clipboard.SetText(currentTunnelUrl); } catch { }
                 trayIcon.ShowBalloonTip(3000, "HostPro Agente Ativo", "URL copiada: " + currentTunnelUrl, ToolTipIcon.Info);
             }
         };
@@ -86,6 +97,9 @@ class HostProTrayApp : Form {
     }
 
     protected override void SetVisibleCore(bool value) {
+        if (!this.IsHandleCreated) {
+            CreateHandle();
+        }
         base.SetVisibleCore(false);
     }
 
@@ -149,8 +163,11 @@ class HostProTrayApp : Form {
                     this.BeginInvoke((Action)(() => {
                         statusItem.Text = "Conectado: " + currentTunnelUrl;
                         copyUrlItem.Enabled = true;
-                        Clipboard.SetText(currentTunnelUrl);
-                        trayIcon.ShowBalloonTip(5000, "HostPro Agente Pronto!", "Rodando em segundo plano.\nURL copiada automaticamente:\n" + currentTunnelUrl, ToolTipIcon.Info);
+                        try { Clipboard.SetText(currentTunnelUrl); } catch { }
+                        trayIcon.ShowBalloonTip(5000, "HostPro Agente Pronto!", "Conectando automaticamente no navegador...", ToolTipIcon.Info);
+                        try {
+                            Process.Start("https://negociapro.app-br.workers.dev/host-config?agent=" + Uri.EscapeDataString(currentTunnelUrl));
+                        } catch { }
                     }));
                 }
             };
@@ -160,6 +177,7 @@ class HostProTrayApp : Form {
             tunnelProc.BeginOutputReadLine();
             tunnelProc.BeginErrorReadLine();
         } catch (Exception ex) {
+            try { File.AppendAllText(Path.Combine(baseDir, "agent-error.log"), DateTime.Now + " " + ex.ToString() + "\n"); } catch { }
             UpdateStatus("Erro: " + ex.Message);
             trayIcon.ShowBalloonTip(5000, "Erro no HostPro Agente", ex.Message, ToolTipIcon.Error);
         }
