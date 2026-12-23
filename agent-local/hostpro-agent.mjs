@@ -253,6 +253,48 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, agent: 'hostpro-local', port: PORT });
     }
 
+    // /api/host/upload
+    if (p === '/api/host/upload' && req.method === 'POST') {
+      ensureDirs();
+      const ct = req.headers['content-type'] || '';
+      const rawBuf = await readBody(req);
+      let fileName = 'HOST.FDB';
+      let fileData = rawBuf;
+
+      const bMatch = ct.match(/boundary=([^\s;]+)/i);
+      if (bMatch) {
+        const boundary = '--' + bMatch[1].replace(/^"|"$/g, '');
+        const bBuf = Buffer.from(boundary);
+        const startPart = rawBuf.indexOf(bBuf);
+        if (startPart !== -1) {
+          const headerEnd = rawBuf.indexOf(Buffer.from('\r\n\r\n'), startPart);
+          if (headerEnd !== -1) {
+            const headersStr = rawBuf.subarray(startPart, headerEnd).toString('utf-8');
+            const fnMatch = headersStr.match(/filename="([^"]+)"/i);
+            if (fnMatch) fileName = path.basename(fnMatch[1]).replace(/[^a-zA-Z0-9._-]/g, '_');
+            const dataStart = headerEnd + 4;
+            const nextBoundary = rawBuf.indexOf(Buffer.from('\r\n' + boundary), dataStart);
+            fileData = nextBoundary !== -1 ? rawBuf.subarray(dataStart, nextBoundary) : rawBuf.subarray(dataStart);
+          }
+        }
+      }
+
+      const targetPath = path.join(UPLOADS_DIR, fileName || 'HOST.FDB');
+      fs.writeFileSync(targetPath, fileData);
+
+      const cur = getConfig();
+      const next = { ...cur, database: targetPath };
+      const test = await testConnection(next);
+      if (!test.connected) {
+        return sendJson(res, 400, {
+          error: `Arquivo salvo em ${targetPath}, mas o Firebird não conseguiu abrir: ${test.error}`,
+          summary: test,
+        });
+      }
+      saveConfig(next);
+      return sendJson(res, 200, test);
+    }
+
     // /api/host/config
     if (p === '/api/host/config') {
       if (req.method === 'GET') {
