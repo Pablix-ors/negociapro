@@ -20,8 +20,9 @@
 # production
 /build
 
-# misc
-.DS_Store
+# local data & agent binaries
+/data
+/agent-local/cloudflared.exe
 *.pem
 
 # debug
