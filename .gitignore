@@ -23,6 +23,9 @@
 # local data & agent binaries
 /data
 /agent-local/cloudflared.exe
+/agent-local/HostPro-Agente.exe
+/agent-local/bundle.cjs
+/agent-local/sea-prep.blob
 *.pem
 
 # debug

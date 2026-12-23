@@ -6,11 +6,9 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
-const Firebird = require('node-firebird');
-const JSZip = require('jszip');
+import { spawn } from 'node:child_process';
+import Firebird from 'node-firebird';
+import JSZip from 'jszip';
 
 const PORT = Number(process.env.HOSTPRO_AGENT_PORT || 3055);
 const DATA_DIR = path.join(process.cwd(), 'data');
@@ -676,5 +674,21 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`HostPro Agente Local rodando em http://127.0.0.1:${PORT}`);
+  console.log('========================================================');
+  console.log(`  HostPro Agente Local rodando em http://127.0.0.1:${PORT}`);
+  console.log(`  Banco configurado: ${getConfig().database}`);
+  console.log('  Mantenha esta janela aberta para usar o HostPro.');
+  console.log('========================================================');
+
+  // Se executado como .exe standalone (sem o .bat), sobe o Túnel HTTPS automaticamente
+  if (process.env.HOSTPRO_NO_TUNNEL !== '1') {
+    const cfPath = path.join(process.cwd(), 'cloudflared.exe');
+    const cfAlt = path.join(process.cwd(), 'agent-local', 'cloudflared.exe');
+    const bin = fs.existsSync(cfPath) ? cfPath : fs.existsSync(cfAlt) ? cfAlt : null;
+    if (bin) {
+      console.log('Iniciando Tunel HTTPS Cloudflare...');
+      const tun = spawn(bin, ['tunnel', '--url', `http://127.0.0.1:${PORT}`], { stdio: 'inherit' });
+      tun.on('error', (e) => console.error('Erro no tunel:', e.message));
+    }
+  }
 });

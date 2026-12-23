@@ -1,0 +1,5 @@
+{
+  "main": "agent-local/bundle.cjs",
+  "output": "agent-local/sea-prep.blob",
+  "disableExperimentalSEAWarning": true
+}
