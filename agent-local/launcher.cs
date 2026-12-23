@@ -3,9 +3,17 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Net;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
+
+[assembly: AssemblyTitle("HostPro Agente Local")]
+[assembly: AssemblyDescription("Ponte local segura entre o navegador e o Firebird HOST.FDB")]
+[assembly: AssemblyCompany("HostPro Tecnologia")]
+[assembly: AssemblyProduct("HostPro Gestão & Relatórios")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
 
 class HostProTrayApp : Form {
     private NotifyIcon trayIcon;
